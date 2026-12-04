@@ -7,11 +7,13 @@ async def show_db_sync(client: Client, chat_id: int, message_id: int):
     settings = await database.get_settings()
     db_channel = settings.get("db_channel_id") or "_Not configured_"
     log_channel = settings.get("log_channel_id") or "_Not configured_"
+    ai_log_channel = settings.get("ai_log_channel_id") or "_Not configured_"
     db_upload_delay = settings.get("db_upload_delay", 3)
     
     text = f"🔄 **Database Sync & Integrity Engine**\n\n" \
            f"📁 **Storage Channel:** `{db_channel}`\n" \
-           f"📝 **Audit Log Channel:** `{log_channel}`\n" \
+           f"📝 **User Log Channel:** `{log_channel}`\n" \
+           f"🤖 **AI Auto Log Channel:** `{ai_log_channel}`\n" \
            f"⏱ **DB Upload Delay:** `{db_upload_delay}` second(s)\n\n" \
            f"Manage connection bindings and scan file indices consistency."
     
@@ -20,11 +22,17 @@ async def show_db_sync(client: Client, chat_id: int, message_id: int):
     
     log_btn_text = "📝 Edit/Remove Audit Channel" if settings.get("log_channel_id") else "📝 Configure Audit Channel"
     log_btn_cb = "log_channel_options" if settings.get("log_channel_id") else "edit_log_channel"
+
+    ai_log_btn_text = "🤖 Edit/Remove AI Auto Log Channel" if settings.get("ai_log_channel_id") else "🤖 Configure AI Auto Log Channel"
+    ai_log_btn_cb = "ai_log_channel_options" if settings.get("ai_log_channel_id") else "edit_ai_log_channel"
     
     markup = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(db_btn_text, callback_data=db_btn_cb),
             InlineKeyboardButton(log_btn_text, callback_data=log_btn_cb)
+        ],
+        [
+            InlineKeyboardButton(ai_log_btn_text, callback_data=ai_log_btn_cb)
         ],
         [
             InlineKeyboardButton("📁 Journey DB Channels", callback_data="manage_j_db_channels_0")

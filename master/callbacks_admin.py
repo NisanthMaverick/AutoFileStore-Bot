@@ -303,6 +303,28 @@ async def handle_admin_callbacks(client: Client, callback: CallbackQuery, data: 
         await callback.message.edit_text(text, reply_markup=markup)
         return True
 
+    elif data == "ai_log_channel_options":
+        await callback.answer()
+        settings = await database.get_settings()
+        ai_log_channel = settings.get("ai_log_channel_id")
+        text = (
+            f"🤖 **AI Auto Log Channel Options**\n\n"
+            f"Current AI Auto Log Channel: `{ai_log_channel}`\n"
+            f"_(Receives logs for new files, series/buttons, AI auto-ingestion, and admin updates — excluding user starts)_\n\n"
+            f"Choose an action below:"
+        )
+        markup = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("🔄 Edit / Change Channel", callback_data="edit_ai_log_channel"),
+                InlineKeyboardButton("🗑 Remove Channel", callback_data="remove_ai_log_channel")
+            ],
+            [
+                InlineKeyboardButton("🔙 Back", callback_data="db_sync")
+            ]
+        ])
+        await callback.message.edit_text(text, reply_markup=markup)
+        return True
+
     elif data == "remove_db_channel":
         await database.update_settings({"db_channel_id": ""})
         await callback.answer("Storage channel binding removed.", show_alert=True)
@@ -312,6 +334,12 @@ async def handle_admin_callbacks(client: Client, callback: CallbackQuery, data: 
     elif data == "remove_log_channel":
         await database.update_settings({"log_channel_id": ""})
         await callback.answer("Log auditing channel binding removed.", show_alert=True)
+        await show_db_sync(client, callback.message.chat.id, callback.message.id)
+        return True
+
+    elif data == "remove_ai_log_channel":
+        await database.update_settings({"ai_log_channel_id": ""})
+        await callback.answer("AI Auto Log channel binding removed.", show_alert=True)
         await show_db_sync(client, callback.message.chat.id, callback.message.id)
         return True
 
@@ -329,6 +357,18 @@ async def handle_admin_callbacks(client: Client, callback: CallbackQuery, data: 
         ADMIN_STATES[user_id] = {"state": "waiting_for_log_channel", "message_id": callback.message.id}
         await callback.message.edit_text(
             "📝 **Configure Audit Log Channel**\n\nForward any message from your log channel here, or paste the numerical Channel ID (e.g. `-100xxxxxxx`):\n\n❌ Send /cancel to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="db_sync")]])
+        )
+        return True
+
+    elif data == "edit_ai_log_channel":
+        await callback.answer()
+        ADMIN_STATES[user_id] = {"state": "waiting_for_ai_log_channel", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "🤖 **Configure AI Auto Log Channel**\n\n"
+            "Forward any message from your AI Auto Log channel here, or paste the numerical Channel ID (e.g. `-100xxxxxxx`).\n"
+            "All file, button, series, and AI auto-ingestion logs (except user logs) will be sent here.\n\n"
+            "❌ Send /cancel to abort.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="db_sync")]])
         )
         return True

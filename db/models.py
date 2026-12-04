@@ -20,6 +20,7 @@ class Settings(Base):
     primary_clone_username = Column(String, default="")
     db_channel_id = Column(String, default="")
     log_channel_id = Column(String, default="")
+    ai_log_channel_id = Column(String, default="")
     auto_delete_enabled = Column(Boolean, default=False)
     auto_delete_duration = Column(Integer, default=5)
     series_buttons_per_page = Column(Integer, default=5)
@@ -262,6 +263,10 @@ def db_init():
     if "info_button_enabled" not in columns_sett:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE settings ADD COLUMN info_button_enabled BOOLEAN DEFAULT TRUE"))
+            conn.commit()
+    if "ai_log_channel_id" not in columns_sett:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE settings ADD COLUMN ai_log_channel_id VARCHAR DEFAULT ''"))
             conn.commit()
 
     # journeys columns check

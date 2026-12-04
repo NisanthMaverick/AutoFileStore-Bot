@@ -11,14 +11,14 @@ ADMIN_STATES = {}
 # Keep reference to the Main Bot Client
 main_bot_client = None
 
-# Helper to send admin logs
+# Helper to send admin / files / series / AI auto-ingestion logs
 async def log_admin_action(text: str):
     try:
         settings = await database.get_settings()
-        log_channel = settings.get("log_channel_id")
-        if log_channel and main_bot_client:
+        ai_log_channel = settings.get("ai_log_channel_id")
+        if ai_log_channel and main_bot_client:
             await main_bot_client.send_message(
-                chat_id=int(log_channel) if log_channel.startswith("-100") or log_channel.isdigit() else log_channel,
+                chat_id=int(ai_log_channel) if ai_log_channel.startswith("-100") or ai_log_channel.isdigit() else ai_log_channel,
                 text=text
             )
     except Exception as e:

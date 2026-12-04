@@ -352,6 +352,28 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
             await message.reply_text("✅ Log channel updated!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data="db_sync")]]))
         return True
 
+    # 3.5 Waiting for AI Auto Log Channel ID
+    elif state == "waiting_for_ai_log_channel":
+        channel_id = None
+        if message.forward_origin:
+            origin = message.forward_origin
+            if hasattr(origin, "chat") and origin.chat:
+                channel_id = str(origin.chat.id)
+            elif hasattr(origin, "sender_chat") and origin.sender_chat:
+                channel_id = str(origin.sender_chat.id)
+        if not channel_id and message.forward_from_chat:
+            channel_id = str(message.forward_from_chat.id)
+        if not channel_id:
+            channel_id = message.text.strip() if message.text else ""
+
+        await database.update_settings({"ai_log_channel_id": channel_id})
+        ADMIN_STATES.pop(user_id, None)
+        if message_id:
+            await show_db_sync(client, message.chat.id, message_id)
+        else:
+            await message.reply_text("✅ AI Auto Log channel updated!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data="db_sync")]]))
+        return True
+
     # 4. Waiting for new Admin ID
     elif state == "waiting_for_admin_id":
         val = message.text.strip()

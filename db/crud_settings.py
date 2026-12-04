@@ -26,6 +26,7 @@ def _get_settings_sync():
             "primary_clone_username": settings.primary_clone_username,
             "db_channel_id": settings.db_channel_id,
             "log_channel_id": settings.log_channel_id,
+            "ai_log_channel_id": getattr(settings, "ai_log_channel_id", "") or "",
             "auto_delete_enabled": settings.auto_delete_enabled,
             "auto_delete_duration": settings.auto_delete_duration,
             "series_buttons_per_page": settings.series_buttons_per_page,
