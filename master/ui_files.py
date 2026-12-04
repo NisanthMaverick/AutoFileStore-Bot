@@ -346,38 +346,12 @@ async def show_journey_detail(client: Client, chat_id: int, message_id: int, jou
             pass
         return
         
-    lock_status = "Enabled ✅" if journey["lock_buttons_enabled"] else "Disabled ❌"
-    active_lock = "Enabled ✅" if journey["lock_active_series_enabled"] else "Disabled ❌"
-    old_lock = "Enabled ✅" if journey["lock_old_series_enabled"] else "Disabled ❌"
-    indiv_lock = "Enabled ✅" if journey["lock_individual_enabled"] else "Disabled ❌"
-    db_channel = journey.get("db_channel_id")
-    db_status = f"`{db_channel}`" if db_channel else "_Default Settings Fallback_ ⚠️"
-    up_chan = journey.get("update_channel_id")
-    up_enabled = journey.get("update_channel_enabled", True)
-    up_chan_status = (
-        f"`{up_chan}` ({'Auto-Post ON ✅' if up_enabled else 'Auto-Post OFF 🔴'})"
-        if up_chan else "_Not Configured_ ❌"
-    )
-    
-    up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
-    btn_tmpl = journey.get("button_name_template") or "📥 Ep ({start} - {end}) {date_small}"
-    
     desc = journey.get("description") or "_No description set._"
     text = (
         f"🗺️ **Journey Details: {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"📝 **Description:**\n{desc}\n\n"
-        f"🔒 **Access Control Summary:**\n"
-        f"• **Master Switch:** {lock_status}\n"
-        f"• **Lock Active Series:** {active_lock}\n"
-        f"• **Lock Old Series:** {old_lock}\n"
-        f"• **Individual Locks:** {indiv_lock}\n\n"
-        f"📁 **DB Storage Channel:**\n"
-        f"• **Channel ID:** {db_status}\n\n"
-        f"📢 **Episode Update Alerts:**\n"
-        f"• **Channel ID:** {up_chan_status}\n"
-        f"• **Msg Template:** `{up_tmpl}`\n"
-        f"• **Button Template:** `{btn_tmpl}`\n\n"
-        f"Select an administrative option below:"
+        f"💡 _For Access Locks, DB Channel, Update Alerts & Button Format, go to **⚙️ Settings** below._\n\n"
+        f"Select an option below:"
     )
     
     buttons = [
@@ -404,21 +378,34 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
     if not journey:
         return await show_journey_detail(client, chat_id, message_id, journey_id)
 
+    lock_status = "Enabled ✅" if journey["lock_buttons_enabled"] else "Disabled ❌"
+    active_lock = "Enabled ✅" if journey["lock_active_series_enabled"] else "Disabled ❌"
+    old_lock = "Enabled ✅" if journey["lock_old_series_enabled"] else "Disabled ❌"
+    indiv_lock = "Enabled ✅" if journey["lock_individual_enabled"] else "Disabled ❌"
     db_channel = journey.get("db_channel_id")
-    db_status = f"`{db_channel}`" if db_channel else "_Default Fallback_ ⚠️"
+    db_status = f"`{db_channel}`" if db_channel else "_Default Settings Fallback_ ⚠️"
     up_chan = journey.get("update_channel_id")
     up_enabled = journey.get("update_channel_enabled", True)
     up_chan_status = (
-        f"`{up_chan}` ({'ON ✅' if up_enabled else 'OFF 🔴'})"
+        f"`{up_chan}` ({'Auto-Post ON ✅' if up_enabled else 'Auto-Post OFF 🔴'})"
         if up_chan else "_Not Configured_ ❌"
     )
+    up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
     btn_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
 
     text = (
         f"⚙️ **Journey Settings: {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"📁 **DB Channel:** {db_status}\n"
-        f"📢 **Update Channel:** {up_chan_status}\n"
-        f"🔘 **Button Format:** `{btn_tmpl}`\n\n"
+        f"🔒 **Access Control Summary:**\n"
+        f"• **Master Switch:** {lock_status}\n"
+        f"• **Lock Active Series:** {active_lock}\n"
+        f"• **Lock Old Series:** {old_lock}\n"
+        f"• **Individual Locks:** {indiv_lock}\n\n"
+        f"📁 **DB Storage Channel:**\n"
+        f"• **Channel ID:** {db_status}\n\n"
+        f"📢 **Episode Update Alerts:**\n"
+        f"• **Channel ID:** {up_chan_status}\n"
+        f"• **Msg Template:** `{up_tmpl}`\n"
+        f"• **Button Template:** `{btn_tmpl}`\n\n"
         f"Select a setting to configure:"
     )
 
