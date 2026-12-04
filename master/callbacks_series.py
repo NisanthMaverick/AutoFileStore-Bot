@@ -16,7 +16,12 @@ from .ui_files import (
     show_journey_active_series_config, show_edit_library_message_menu
 )
 from .ui_config import show_auto_delete_menu
-from .notifications import trigger_journey_update_notification
+from .notifications import (
+    trigger_journey_update_notification,
+    approve_pending_update_alert,
+    get_pending_update_alert,
+    discard_pending_update_alert,
+)
 from .fillings import get_fillings_help_text
 
 def to_small_text(text: str) -> str:
@@ -1734,7 +1739,67 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             return await callback.answer("Journey not found.", show_alert=True)
         tmpl = j.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
         preview_text = render_button_format_preview(tmpl, j["name"])
-        await callback.answer(f"👁 Button Preview:\n\n{preview_text}\n\nTemplate:\n{tmpl}", show_alert=True)
+        await callback.answer("👁 Preview sent below (auto-deletes in 5s)")
+        preview_msg = await client.send_message(
+            chat_id=callback.message.chat.id,
+            text=f"👁 **Button Preview** _(auto-deletes in 5s)_:\n`{tmpl}`",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(preview_text, callback_data="noop_btn_preview")]])
+        )
+        async def _delete_preview_later(msg):
+            await asyncio.sleep(5)
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+        asyncio.create_task(_delete_preview_later(preview_msg))
+        return True
+
+    elif data == "noop_btn_preview":
+        await callback.answer("👁 This is a preview button.", show_alert=False)
+        return True
+
+    elif data.startswith("upd_approve_"):
+        alert_id = data.split("_", 2)[2]
+        ok, info = await approve_pending_update_alert(client, alert_id)
+        if ok:
+            await callback.answer("✅ Sent to Update Channel!", show_alert=True)
+            try:
+                await callback.message.edit_text(f"✅ **Update Message Sent!**\n\nTarget: `{info}`")
+            except Exception:
+                pass
+        else:
+            await callback.answer(f"❌ {info}", show_alert=True)
+        return True
+
+    elif data.startswith("upd_preview_"):
+        alert_id = data.split("_", 2)[2]
+        alert = get_pending_update_alert(alert_id)
+        if not alert:
+            return await callback.answer("⚠️ This update prompt has expired or was already handled.", show_alert=True)
+        await callback.answer("👁 Preview sent below (not posted to channel)")
+        await client.send_message(
+            chat_id=callback.message.chat.id,
+            text=alert["msg_text"],
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ Close Preview", callback_data="close_upd_preview")]])
+        )
+        return True
+
+    elif data == "close_upd_preview":
+        await callback.answer()
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        return True
+
+    elif data.startswith("upd_close_"):
+        alert_id = data.split("_", 2)[2]
+        discard_pending_update_alert(alert_id)
+        await callback.answer("❌ Closed without sending.")
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
         return True
 
     elif data.startswith("j_btn_preset_"):

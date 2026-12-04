@@ -350,7 +350,7 @@ async def show_journey_detail(client: Client, chat_id: int, message_id: int, jou
     text = (
         f"🗺️ **Journey Details: {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"📝 **Description:**\n{desc}\n\n"
-        f"💡 _For Access Locks, DB Channel, Update Alerts & Button Format, go to **⚙️ Settings** below._\n\n"
+        f"💡 _For Access Locks, DB Channel, Update Alerts & Button Format, go to **⚙️ Journey Settings** below._\n\n"
         f"Select an option below:"
     )
     
@@ -360,7 +360,7 @@ async def show_journey_detail(client: Client, chat_id: int, message_id: int, jou
             InlineKeyboardButton("➕ Create Series", callback_data=f"create_series_j_{journey_id}")
         ],
         [
-            InlineKeyboardButton("⚙️ Settings", callback_data=f"j_settings_{journey_id}")
+            InlineKeyboardButton("⚙️ Journey Settings", callback_data=f"j_settings_{journey_id}")
         ],
         [
             InlineKeyboardButton("🔙 Back", callback_data="manage_series")
@@ -392,9 +392,11 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
     )
     up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
     btn_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+    desc = journey.get("description") or "_No description set._"
 
     text = (
         f"⚙️ **Journey Settings: {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"📝 **Description:**\n{desc}\n\n"
         f"🔒 **Access Control Summary:**\n"
         f"• **Master Switch:** {lock_status}\n"
         f"• **Lock Active Series:** {active_lock}\n"
