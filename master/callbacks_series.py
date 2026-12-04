@@ -10,6 +10,7 @@ from .ui_files import (
     show_folder_management, show_series_browse, show_manage_series, show_filesec_actions,
     show_series_management_menu, show_series_reorder_menu,
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
+    show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
     render_button_format_preview,
     show_manage_series_journey, show_journey_lock_settings,
@@ -22,7 +23,7 @@ from .notifications import (
     get_pending_update_alert,
     discard_pending_update_alert,
 )
-from .fillings import get_fillings_help_text
+from .fillings import get_fillings_help_text, MESSAGE_STYLES
 
 def to_small_text(text: str) -> str:
     superscript_map = {
@@ -1724,6 +1725,48 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
         else:
             await callback.answer("Journey not found.", show_alert=True)
+        return True
+
+    elif data.startswith("j_up_msg_preview_"):
+        journey_id = int(data.split("_")[4])
+        j = await database.get_journey(journey_id)
+        if not j:
+            return await callback.answer("Journey not found.", show_alert=True)
+        settings = await database.get_settings()
+        bot_username = settings.get("primary_clone_username") or (getattr(client.me, "username", "") or "SampleBot")
+        preview_msg_text = render_update_msg_preview(j, bot_username)
+        await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
+        sent_preview = await client.send_message(
+            chat_id=callback.message.chat.id,
+            text=preview_msg_text,
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ Close Preview", callback_data="close_upd_preview")]])
+        )
+        async def _delete_up_preview_later(msg):
+            await asyncio.sleep(8)
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+        asyncio.create_task(_delete_up_preview_later(sent_preview))
+        return True
+
+    elif data.startswith("j_up_style_"):
+        journey_id = int(data.split("_")[3])
+        await callback.answer()
+        await show_journey_update_style(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("set_j_up_style_"):
+        parts = data.split("_", 5)
+        journey_id = int(parts[4])
+        style_key = parts[5]
+        valid_keys = {k for k, _ in MESSAGE_STYLES}
+        if style_key not in valid_keys:
+            return await callback.answer("Invalid style.", show_alert=True)
+        await database.update_journey_settings(journey_id, update_msg_style=style_key)
+        style_label = dict(MESSAGE_STYLES).get(style_key, style_key)
+        await callback.answer(f"🎨 Style set to {style_label}")
+        await show_journey_update_style(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
     elif data.startswith("j_btn_format_"):

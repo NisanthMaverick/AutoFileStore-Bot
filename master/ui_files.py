@@ -3,7 +3,7 @@ from pyrogram import Client
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import database
 from .helpers import get_back_button
-from .fillings import format_fillings
+from .fillings import format_fillings, apply_message_style, MESSAGE_STYLES
 
 DEFAULT_BUTTON_FORMAT_TEMPLATE = "📥 Ep ({start} - {end}) {date_small}"
 
@@ -437,8 +437,30 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
         print(f"Error rendering show_journey_settings: {e}")
 
 
+def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot") -> str:
+    """Render a Journey's episode update message template with sample multi-quality data and active style."""
+    now = datetime.now()
+    tmpl = (journey and journey.get("update_msg_template")) or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+    style = (journey and journey.get("update_msg_style")) or "normal"
+    sample_data = {
+        "series_name": "Sample Series",
+        "journey_name": journey["name"] if journey else "Sample Journey",
+        "date": now.strftime("%d-%m-%Y"),
+        "date_short": now.strftime("%d-%m-%y"),
+        "date_small": to_small_text(now.strftime("%d-%m-%y")),
+        "episodes": "57 - 60",
+        "start": "57",
+        "end": "60",
+        "season": "01",
+        "quality": "480p, 720p, 1080p",
+        "bot_username": bot_username or "SampleBot",
+    }
+    rendered = format_fillings(tmpl, sample_data)
+    return apply_message_style(rendered, style)
+
+
 async def show_journey_update_alerts(client: Client, chat_id: int, message_id: int, journey_id: int):
-    """Show the grouped Episode Update Alerts submenu (Enable/Disable + Channel + Msg Template)."""
+    """Show the grouped Episode Update Alerts submenu (Enable/Disable + Channel + Msg Template + Style + Preview)."""
     journey = await database.get_journey(journey_id)
     if not journey:
         return await show_journey_detail(client, chat_id, message_id, journey_id)
@@ -448,23 +470,30 @@ async def show_journey_update_alerts(client: Client, chat_id: int, message_id: i
     up_chan_status = f"`{up_chan}`" if up_chan else "_Not Configured_ ❌"
     auto_post_status = "Enabled ✅" if up_enabled else "Disabled 🔴"
     up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+    style_key = journey.get("update_msg_style") or "normal"
+    style_label = dict(MESSAGE_STYLES).get(style_key, "📝 Normal")
 
     text = (
         f"📢 **Episode Update Alerts — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• **Auto-Post on File Update:** {auto_post_status}\n"
         f"• **Update Channel ID:** {up_chan_status}\n"
+        f"• **Message Style:** {style_label}\n"
         f"• **Update Msg Template:**\n`{up_tmpl}`\n\n"
-        f"Configure auto-posting, channel, or message template below:"
+        f"Configure auto-posting, channel, message template, or style below:"
     )
 
     toggle_label = "🔴 Disable Auto-Post" if up_enabled else "🟢 Enable Auto-Post"
     buttons = [
         [
-            InlineKeyboardButton(toggle_label, callback_data=f"tog_j_up_chan_{journey_id}")
+            InlineKeyboardButton(toggle_label, callback_data=f"tog_j_up_chan_{journey_id}"),
+            InlineKeyboardButton("👁 Preview Message", callback_data=f"j_up_msg_preview_{journey_id}")
         ],
         [
             InlineKeyboardButton("📢 Update Channel", callback_data=f"config_j_up_chan_{journey_id}"),
             InlineKeyboardButton("💬 Update Msg Template", callback_data=f"config_j_up_tmpl_{journey_id}")
+        ],
+        [
+            InlineKeyboardButton(f"🎨 Style: {style_label}", callback_data=f"j_up_style_{journey_id}")
         ],
         [
             InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
@@ -474,6 +503,40 @@ async def show_journey_update_alerts(client: Client, chat_id: int, message_id: i
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
         print(f"Error rendering show_journey_update_alerts: {e}")
+
+
+async def show_journey_update_style(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Show formatting style options (Normal, Bold, Italic, Bold + Italic, Mono) for Update Messages."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    current_style = journey.get("update_msg_style") or "normal"
+    style_label = dict(MESSAGE_STYLES).get(current_style, "📝 Normal")
+
+    text = (
+        f"🎨 **Update Message Style — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Active Style:** {style_label}\n\n"
+        f"Choose how the auto update message should be formatted when posted:"
+    )
+
+    buttons = []
+    for key, label in MESSAGE_STYLES:
+        prefix = "✅ " if key == current_style else ""
+        buttons.append([
+            InlineKeyboardButton(f"{prefix}{label}", callback_data=f"set_j_up_style_{journey_id}_{key}")
+        ])
+    buttons.append([
+        InlineKeyboardButton("👁 Preview Message", callback_data=f"j_up_msg_preview_{journey_id}")
+    ])
+    buttons.append([
+        InlineKeyboardButton("🔙 Back", callback_data=f"j_update_alerts_{journey_id}")
+    ])
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_update_style: {e}")
 
 
 async def show_journey_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):

@@ -86,6 +86,40 @@ def format_fillings(template: str, data: dict) -> str:
         
     return res
 
+MESSAGE_STYLES = [
+    ("normal", "📝 Normal"),
+    ("bold", "𝐁 Bold"),
+    ("italic", "𝐼 Italic"),
+    ("bold_italic", "𝑩 Bold + Italic"),
+    ("mono", "⌨️ Mono / Code"),
+]
+
+
+def apply_message_style(text: str, style: str = "normal") -> str:
+    """Apply a Telegram Markdown formatting style to each non-empty line of a message."""
+    if not text or not style or style == "normal":
+        return text
+
+    wrappers = {
+        "bold": ("**", "**"),
+        "italic": ("__", "__"),
+        "bold_italic": ("**__", "__**"),
+        "mono": ("`", "`"),
+    }
+    prefix, suffix = wrappers.get(style, ("", ""))
+    if not prefix:
+        return text
+
+    styled_lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            styled_lines.append(line)
+        else:
+            styled_lines.append(f"{prefix}{stripped}{suffix}")
+    return "\n".join(styled_lines)
+
+
 def get_fillings_help_text() -> str:
     return (
         "✨ **Available Template Placeholders (Fillings):**\n\n"
@@ -97,7 +131,8 @@ def get_fillings_help_text() -> str:
         "• `{episodes}` — Episode / Range (e.g. `57 - 60`)\n"
         "• `{start}` / `{end}` — Episode start / end number\n"
         "• `{season}` — Season Number (e.g. `01`)\n"
-        "• `{quality}` — Quality resolution (e.g. `720p`)\n"
+        "• `{quality}` — Quality resolution (e.g. `720p`, or comma-separated `480p, 720p, 1080p` when multiple qualities are updated)\n"
         "• `{bot_username}` — Bot username (e.g. `FileStoreClone_bot`)\n"
-        "• `{bot_link}` — Bot username with `@` (e.g. `@FileStoreClone_bot`)\n"
+        "• `{bot_link}` — Bot username with `@` (e.g. `@FileStoreClone_bot`)\n\n"
+        "🎨 **Text Styles:** `**Bold**`, `__Italic__`, `**__Bold Italic__**`, `` `Mono` ``\n"
     )

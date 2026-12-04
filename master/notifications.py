@@ -7,7 +7,7 @@ from pyrogram.errors import FloodWait
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import database
 from config import OWNER_ID
-from .fillings import format_fillings, to_small_text
+from .fillings import format_fillings, to_small_text, apply_message_style
 
 # Pending debounce batches: key -> {"client", "series_id", "metadata", "qualities", "task"}
 PENDING_UPDATE_BATCHES = {}
@@ -97,6 +97,7 @@ async def _flush_update_batch(batch_key):
         }
 
         msg_text = format_fillings(tmpl, fillings_data)
+        msg_text = apply_message_style(msg_text, journey.get("update_msg_style", "normal"))
 
         alert_id = str(uuid.uuid4())[:8]
         PENDING_APPROVAL_ALERTS[alert_id] = {
