@@ -1,7 +1,37 @@
+from datetime import datetime
 from pyrogram import Client
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import database
 from .helpers import get_back_button
+from .fillings import format_fillings
+
+DEFAULT_BUTTON_FORMAT_TEMPLATE = "📥 Ep ({start} - {end}) {date_small}"
+
+BUTTON_FORMAT_PRESETS = [
+    {"label": "Default (Ep + Small Date)", "template": "📥 Ep ({start} - {end}) {date_small}"},
+    {"label": "Classic (Ep + Short Date)", "template": "🎬 Ep {start} - {end} ({date_short})"},
+    {"label": "Clean Range Only", "template": "📥 Episodes {start} - {end}"},
+    {"label": "Season + Quality", "template": "🔥 S{season} • Ep {start}-{end} [{quality}]"},
+    {"label": "Series Name + Range", "template": "📺 {series_name} Ep ({start}-{end})"},
+]
+
+
+def render_button_format_preview(template: str, journey_name: str = "Sample Journey") -> str:
+    """Render a button format template with sample episode metadata for preview."""
+    now = datetime.now()
+    sample_data = {
+        "series_name": "Sample Series",
+        "journey_name": journey_name,
+        "start": "57",
+        "end": "60",
+        "episodes": "57 - 60",
+        "season": "01",
+        "quality": "720p",
+        "date": now.strftime("%d-%m-%Y"),
+        "date_short": now.strftime("%d-%m-%y"),
+        "date_small": to_small_text(now.strftime("%d-%m-%y")),
+    }
+    return format_fillings(template or DEFAULT_BUTTON_FORMAT_TEMPLATE, sample_data)
 
 def to_small_text(text: str) -> str:
     superscript_map = {
@@ -323,7 +353,11 @@ async def show_journey_detail(client: Client, chat_id: int, message_id: int, jou
     db_channel = journey.get("db_channel_id")
     db_status = f"`{db_channel}`" if db_channel else "_Default Settings Fallback_ ⚠️"
     up_chan = journey.get("update_channel_id")
-    up_chan_status = f"`{up_chan}`" if up_chan else "_Disabled / Not Configured_ ❌"
+    up_enabled = journey.get("update_channel_enabled", True)
+    up_chan_status = (
+        f"`{up_chan}` ({'Auto-Post ON ✅' if up_enabled else 'Auto-Post OFF 🔴'})"
+        if up_chan else "_Not Configured_ ❌"
+    )
     
     up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
     btn_tmpl = journey.get("button_name_template") or "📥 Ep ({start} - {end}) {date_small}"
@@ -373,8 +407,12 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
     db_channel = journey.get("db_channel_id")
     db_status = f"`{db_channel}`" if db_channel else "_Default Fallback_ ⚠️"
     up_chan = journey.get("update_channel_id")
-    up_chan_status = f"`{up_chan}`" if up_chan else "_Disabled_ ❌"
-    btn_tmpl = journey.get("button_name_template") or "📥 Ep ({start} - {end}) {date_small}"
+    up_enabled = journey.get("update_channel_enabled", True)
+    up_chan_status = (
+        f"`{up_chan}` ({'ON ✅' if up_enabled else 'OFF 🔴'})"
+        if up_chan else "_Not Configured_ ❌"
+    )
+    btn_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
 
     text = (
         f"⚙️ **Journey Settings: {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
@@ -391,7 +429,7 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
         ],
         [
             InlineKeyboardButton("📢 Update Channel & Msg", callback_data=f"j_update_alerts_{journey_id}"),
-            InlineKeyboardButton("🔘 Button Format Template", callback_data=f"config_j_btn_tmpl_{journey_id}")
+            InlineKeyboardButton("🔘 Button Format", callback_data=f"j_btn_format_{journey_id}")
         ],
         [
             InlineKeyboardButton("✏️ Rename Journey", callback_data=f"rename_journey_opt_{journey_id}"),
@@ -411,23 +449,30 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
 
 
 async def show_journey_update_alerts(client: Client, chat_id: int, message_id: int, journey_id: int):
-    """Show the grouped Episode Update Alerts submenu (Update Channel + Update Msg Template)."""
+    """Show the grouped Episode Update Alerts submenu (Enable/Disable + Channel + Msg Template)."""
     journey = await database.get_journey(journey_id)
     if not journey:
         return await show_journey_detail(client, chat_id, message_id, journey_id)
 
     up_chan = journey.get("update_channel_id")
-    up_chan_status = f"`{up_chan}`" if up_chan else "_Disabled / Not Configured_ ❌"
+    up_enabled = journey.get("update_channel_enabled", True)
+    up_chan_status = f"`{up_chan}`" if up_chan else "_Not Configured_ ❌"
+    auto_post_status = "Enabled ✅" if up_enabled else "Disabled 🔴"
     up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
 
     text = (
         f"📢 **Episode Update Alerts — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Auto-Post on File Update:** {auto_post_status}\n"
         f"• **Update Channel ID:** {up_chan_status}\n"
         f"• **Update Msg Template:**\n`{up_tmpl}`\n\n"
-        f"Configure the update channel or message template below:"
+        f"Configure auto-posting, channel, or message template below:"
     )
 
+    toggle_label = "🔴 Disable Auto-Post" if up_enabled else "🟢 Enable Auto-Post"
     buttons = [
+        [
+            InlineKeyboardButton(toggle_label, callback_data=f"tog_j_up_chan_{journey_id}")
+        ],
         [
             InlineKeyboardButton("📢 Update Channel", callback_data=f"config_j_up_chan_{journey_id}"),
             InlineKeyboardButton("💬 Update Msg Template", callback_data=f"config_j_up_tmpl_{journey_id}")
@@ -440,6 +485,50 @@ async def show_journey_update_alerts(client: Client, chat_id: int, message_id: i
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
         print(f"Error rendering show_journey_update_alerts: {e}")
+
+
+async def show_journey_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Show the grouped Button Format submenu with presets, default selection, custom input, and live preview button."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    current_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+    preview_text = render_button_format_preview(current_tmpl, journey["name"])
+    is_default = (current_tmpl == DEFAULT_BUTTON_FORMAT_TEMPLATE)
+
+    text = (
+        f"🔘 **Button Format — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Active Template:** `{current_tmpl}`{' _(Default)_' if is_default else ''}\n"
+        f"• **Live Preview:** `{preview_text}`\n\n"
+        f"Tap the **Preview Button** below to see how it looks, choose a preset template, or set a custom format:"
+    )
+
+    buttons = [
+        [
+            InlineKeyboardButton(f"👁 Preview: {preview_text}", callback_data=f"j_btn_preview_{journey_id}")
+        ]
+    ]
+
+    for idx, preset in enumerate(BUTTON_FORMAT_PRESETS):
+        is_selected = (current_tmpl == preset["template"])
+        prefix = "✅ " if is_selected else ""
+        buttons.append([
+            InlineKeyboardButton(f"{prefix}{preset['label']}", callback_data=f"j_btn_preset_{journey_id}_{idx}")
+        ])
+
+    buttons.append([
+        InlineKeyboardButton("✏️ Custom Template", callback_data=f"config_j_btn_tmpl_{journey_id}"),
+        InlineKeyboardButton("🔄 Reset Default", callback_data=f"j_btn_reset_{journey_id}")
+    ])
+    buttons.append([
+        InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
+    ])
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_button_format: {e}")
 
 async def show_manage_series_journey(client: Client, chat_id: int, message_id: int, journey_id: int, skip: int = 0):
     journey = await database.get_journey(journey_id)

@@ -10,6 +10,8 @@ from .ui_files import (
     show_folder_management, show_series_browse, show_manage_series, show_filesec_actions,
     show_series_management_menu, show_series_reorder_menu,
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
+    show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
+    render_button_format_preview,
     show_manage_series_journey, show_journey_lock_settings,
     show_journey_active_series_config, show_edit_library_message_menu
 )
@@ -1707,6 +1709,56 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
+    elif data.startswith("tog_j_up_chan_"):
+        journey_id = int(data.split("_")[4])
+        j = await database.get_journey(journey_id)
+        if j:
+            new_val = not j.get("update_channel_enabled", True)
+            await database.update_journey_settings(journey_id, update_channel_enabled=new_val)
+            await callback.answer(f"Update Channel Auto-Post: {'ON ✅' if new_val else 'OFF 🔴'}")
+            await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
+        else:
+            await callback.answer("Journey not found.", show_alert=True)
+        return True
+
+    elif data.startswith("j_btn_format_"):
+        journey_id = int(data.split("_")[3])
+        await callback.answer()
+        await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_btn_preview_"):
+        journey_id = int(data.split("_")[3])
+        j = await database.get_journey(journey_id)
+        if not j:
+            return await callback.answer("Journey not found.", show_alert=True)
+        tmpl = j.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+        preview_text = render_button_format_preview(tmpl, j["name"])
+        await callback.answer(f"👁 Button Preview:\n\n{preview_text}\n\nTemplate:\n{tmpl}", show_alert=True)
+        return True
+
+    elif data.startswith("j_btn_preset_"):
+        parts = data.split("_")
+        journey_id = int(parts[3])
+        idx = int(parts[4])
+        if 0 <= idx < len(BUTTON_FORMAT_PRESETS):
+            preset = BUTTON_FORMAT_PRESETS[idx]
+            await database.update_journey_settings(journey_id, button_name_template=preset["template"])
+            await log_admin_action(f"🔘 **Journey Button Format Set** (ID: {journey_id}) to `{preset['label']}` by {callback.from_user.mention}")
+            await callback.answer(f"✅ Selected: {preset['label']}")
+            await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        else:
+            await callback.answer("Invalid preset.", show_alert=True)
+        return True
+
+    elif data.startswith("j_btn_reset_"):
+        journey_id = int(data.split("_")[3])
+        await database.update_journey_settings(journey_id, button_name_template=DEFAULT_BUTTON_FORMAT_TEMPLATE)
+        await log_admin_action(f"🔘 **Journey Button Format Reset to Default** (ID: {journey_id}) by {callback.from_user.mention}")
+        await callback.answer("🔄 Reset to Default Button Format!")
+        await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
     elif data.startswith("config_j_up_chan_"):
         journey_id = int(data.split("_")[4])
         await callback.answer()
@@ -1754,7 +1806,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             f"Send your new button template below.\n"
             f"To reset to default template, send `default`.\n\n"
             f"❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_settings_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_btn_format_{journey_id}")]])
         )
         return True
 

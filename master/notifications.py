@@ -19,6 +19,8 @@ async def trigger_journey_update_notification(client: Client, series_id: int, me
         journey = await database.get_journey(series["journey_id"])
         if not journey or not journey.get("update_channel_id"):
             return
+        if not journey.get("update_channel_enabled", True):
+            return
             
         update_channel = journey["update_channel_id"].strip()
         if not update_channel:
