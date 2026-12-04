@@ -201,14 +201,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"✏️ **Journey Renamed**: {name} (ID: {journey_id}) by {message.from_user.mention}")
         
-        from .ui_files import show_journey_detail
+        from .ui_files import show_journey_settings
         if message_id:
             try:
-                await show_journey_detail(client, message.chat.id, message_id, journey_id)
+                await show_journey_settings(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ Journey renamed to '{name}' successfully!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey", callback_data=f"manage_journey_{journey_id}")]]))
+        await message.reply_text(f"✅ Journey renamed to '{name}' successfully!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"j_settings_{journey_id}")]]))
         return True
 
     # 2.65 Waiting for Journey Description Edit
@@ -234,14 +234,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
             await message.reply_text(f"✅ Journey description updated successfully!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data="edit_library_msg_opt")]]))
             return True
             
-        from .ui_files import show_journey_detail
+        from .ui_files import show_journey_settings
         if message_id:
             try:
-                await show_journey_detail(client, message.chat.id, message_id, journey_id)
+                await show_journey_settings(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ Journey description updated successfully!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey", callback_data=f"manage_journey_{journey_id}")]]))
+        await message.reply_text(f"✅ Journey description updated successfully!", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"j_settings_{journey_id}")]]))
         return True
 
     # 2.66 Waiting for Library Welcome Message
@@ -420,14 +420,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
             await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey DBs", callback_data=f"manage_j_db_channels_{skip}")]]))
             return True
         else:
-            from .ui_files import show_journey_detail
+            from .ui_files import show_journey_settings
             if message_id:
                 try:
-                    await show_journey_detail(client, message.chat.id, message_id, journey_id)
+                    await show_journey_settings(client, message.chat.id, message_id, journey_id)
                     return True
                 except Exception:
                     pass
-            await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey", callback_data=f"manage_journey_{journey_id}")]]))
+            await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"j_settings_{journey_id}")]]))
             return True
 
     # 2.10 Waiting for Journey Update Channel ID
@@ -450,14 +450,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"📢 **Journey Update Channel Set** (ID: {journey_id}): `{feedback}` by {message.from_user.mention}")
         
-        from .ui_files import show_journey_detail
+        from .ui_files import show_journey_update_alerts
         if message_id:
             try:
-                await show_journey_detail(client, message.chat.id, message_id, journey_id)
+                await show_journey_update_alerts(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey", callback_data=f"manage_journey_{journey_id}")]]))
+        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Update Alerts", callback_data=f"j_update_alerts_{journey_id}")]]))
         return True
 
     # 2.11 Waiting for Journey Update Message Template
@@ -476,14 +476,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"💬 **Journey Update Template Set** (ID: {journey_id}) by {message.from_user.mention}")
         
-        from .ui_files import show_journey_detail
+        from .ui_files import show_journey_update_alerts
         if message_id:
             try:
-                await show_journey_detail(client, message.chat.id, message_id, journey_id)
+                await show_journey_update_alerts(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey", callback_data=f"manage_journey_{journey_id}")]]))
+        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Update Alerts", callback_data=f"j_update_alerts_{journey_id}")]]))
         return True
 
     # 2.12 Waiting for Journey Button Name Template
@@ -502,14 +502,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"🔘 **Journey Button Template Set** (ID: {journey_id}) by {message.from_user.mention}")
         
-        from .ui_files import show_journey_detail
+        from .ui_files import show_journey_settings
         if message_id:
             try:
-                await show_journey_detail(client, message.chat.id, message_id, journey_id)
+                await show_journey_settings(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Journey", callback_data=f"manage_journey_{journey_id}")]]))
+        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"j_settings_{journey_id}")]]))
         return True
 
     # 4. Waiting for Tree Folder Name

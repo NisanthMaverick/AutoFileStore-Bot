@@ -9,7 +9,8 @@ from .helpers import (
 from .ui_files import (
     show_folder_management, show_series_browse, show_manage_series, show_filesec_actions,
     show_series_management_menu, show_series_reorder_menu,
-    show_journey_detail, show_manage_series_journey, show_journey_lock_settings,
+    show_journey_detail, show_journey_settings, show_journey_update_alerts,
+    show_manage_series_journey, show_journey_lock_settings,
     show_journey_active_series_config, show_edit_library_message_menu
 )
 from .ui_config import show_auto_delete_menu
@@ -1614,7 +1615,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         ADMIN_STATES[user_id] = {"state": "waiting_for_rename_journey", "message_id": callback.message.id, "data": {"journey_id": journey_id}}
         await callback.message.edit_text(
             "✏️ **Rename Journey**\n\nPlease enter the new name for this journey:\n\n❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"manage_journey_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"j_settings_{journey_id}")]])
         )
         return True
 
@@ -1628,7 +1629,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         }
         await callback.message.edit_text(
             "📝 **Edit Journey Description**\n\nPlease enter the new description for this category/journey.\nSend `none` to clear the description.\n\n❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"manage_journey_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"j_settings_{journey_id}")]])
         )
         return True
 
@@ -1641,7 +1642,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         markup = InlineKeyboardMarkup([
             [
                 InlineKeyboardButton("⚠️ Yes, Delete Journey", callback_data=f"confirm_delete_j_{journey_id}"),
-                InlineKeyboardButton("❌ Cancel", callback_data=f"manage_journey_{journey_id}")
+                InlineKeyboardButton("❌ Cancel", callback_data=f"j_settings_{journey_id}")
             ]
         ])
         await callback.message.edit_text(
@@ -1690,8 +1691,20 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             "Normal users on clone bots will download files directly from this channel.\n\n"
             "To reset and use the default global DB channel, send `none` or `default`.\n\n"
             "❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"manage_journey_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_settings_{journey_id}")]])
         )
+        return True
+
+    elif data.startswith("j_settings_"):
+        journey_id = int(data.split("_")[2])
+        await callback.answer()
+        await show_journey_settings(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_update_alerts_"):
+        journey_id = int(data.split("_")[3])
+        await callback.answer()
+        await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
     elif data.startswith("config_j_up_chan_"):
@@ -1704,7 +1717,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             "Make sure the Bot is added as an **Administrator** in that channel!\n\n"
             "To disable notification posts for this Journey, send `none` or `disable`.\n\n"
             "❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"manage_journey_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_update_alerts_{journey_id}")]])
         )
         return True
 
@@ -1722,7 +1735,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             f"Send your new message template below.\n"
             f"To reset to default template, send `default`.\n\n"
             f"❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"manage_journey_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_update_alerts_{journey_id}")]])
         )
         return True
 
@@ -1737,11 +1750,11 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             f"🔘 **Configure Button Name Format Template**\n\n"
             f"Current Button Template:\n`{current_tmpl}`\n\n"
             f"{help_text}\n"
-            f"Example format:\n`📥 Ep ({start} - {end}) {date_small}` ➔ Renders as: `📥 Ep (57 - 60) ⁰⁶⁻⁰⁸⁻²⁶`\n\n"
+            f"Example format:\n`📥 Ep ({{start}} - {{end}}) {{date_small}}` ➔ Renders as: `📥 Ep (57 - 60) ⁰⁶⁻⁰⁸⁻²⁶`\n\n"
             f"Send your new button template below.\n"
             f"To reset to default template, send `default`.\n\n"
             f"❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"manage_journey_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_settings_{journey_id}")]])
         )
         return True
 

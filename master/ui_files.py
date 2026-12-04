@@ -352,14 +352,45 @@ async def show_journey_detail(client: Client, chat_id: int, message_id: int, jou
             InlineKeyboardButton("➕ Create Series", callback_data=f"create_series_j_{journey_id}")
         ],
         [
+            InlineKeyboardButton("⚙️ Settings", callback_data=f"j_settings_{journey_id}")
+        ],
+        [
+            InlineKeyboardButton("🔙 Back", callback_data="manage_series")
+        ]
+    ]
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_detail: {e}")
+
+
+async def show_journey_settings(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Show the Journey Settings submenu containing access, DB, alerts, button format, and management actions."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    db_channel = journey.get("db_channel_id")
+    db_status = f"`{db_channel}`" if db_channel else "_Default Fallback_ ⚠️"
+    up_chan = journey.get("update_channel_id")
+    up_chan_status = f"`{up_chan}`" if up_chan else "_Disabled_ ❌"
+    btn_tmpl = journey.get("button_name_template") or "📥 Ep ({start} - {end}) {date_small}"
+
+    text = (
+        f"⚙️ **Journey Settings: {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"📁 **DB Channel:** {db_status}\n"
+        f"📢 **Update Channel:** {up_chan_status}\n"
+        f"🔘 **Button Format:** `{btn_tmpl}`\n\n"
+        f"Select a setting to configure:"
+    )
+
+    buttons = [
+        [
             InlineKeyboardButton("🔒 Access Lock Settings", callback_data=f"j_lock_settings_{journey_id}"),
             InlineKeyboardButton("📁 Configure DB Channel", callback_data=f"config_j_db_{journey_id}")
         ],
         [
-            InlineKeyboardButton("📢 Update Channel", callback_data=f"config_j_up_chan_{journey_id}"),
-            InlineKeyboardButton("💬 Update Msg Template", callback_data=f"config_j_up_tmpl_{journey_id}")
-        ],
-        [
+            InlineKeyboardButton("📢 Update Channel & Msg", callback_data=f"j_update_alerts_{journey_id}"),
             InlineKeyboardButton("🔘 Button Format Template", callback_data=f"config_j_btn_tmpl_{journey_id}")
         ],
         [
@@ -370,13 +401,45 @@ async def show_journey_detail(client: Client, chat_id: int, message_id: int, jou
             InlineKeyboardButton("🗑 Delete Journey", callback_data=f"delete_journey_opt_{journey_id}")
         ],
         [
-            InlineKeyboardButton("🔙 Back", callback_data="manage_series")
+            InlineKeyboardButton("🔙 Back", callback_data=f"manage_journey_{journey_id}")
         ]
     ]
     try:
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
-        print(f"Error rendering show_journey_detail: {e}")
+        print(f"Error rendering show_journey_settings: {e}")
+
+
+async def show_journey_update_alerts(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Show the grouped Episode Update Alerts submenu (Update Channel + Update Msg Template)."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    up_chan = journey.get("update_channel_id")
+    up_chan_status = f"`{up_chan}`" if up_chan else "_Disabled / Not Configured_ ❌"
+    up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+
+    text = (
+        f"📢 **Episode Update Alerts — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Update Channel ID:** {up_chan_status}\n"
+        f"• **Update Msg Template:**\n`{up_tmpl}`\n\n"
+        f"Configure the update channel or message template below:"
+    )
+
+    buttons = [
+        [
+            InlineKeyboardButton("📢 Update Channel", callback_data=f"config_j_up_chan_{journey_id}"),
+            InlineKeyboardButton("💬 Update Msg Template", callback_data=f"config_j_up_tmpl_{journey_id}")
+        ],
+        [
+            InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
+        ]
+    ]
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_update_alerts: {e}")
 
 async def show_manage_series_journey(client: Client, chat_id: int, message_id: int, journey_id: int, skip: int = 0):
     journey = await database.get_journey(journey_id)
@@ -497,7 +560,7 @@ async def show_journey_lock_settings(client: Client, chat_id: int, message_id: i
             InlineKeyboardButton("📁 Config Active List", callback_data=f"config_j_active_{journey_id}_0")
         ],
         [
-            InlineKeyboardButton("🔙 Back", callback_data=f"manage_journey_{journey_id}")
+            InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
         ]
     ])
     try:
