@@ -10,7 +10,7 @@ from .ui_files import (
     show_folder_management, show_series_browse, show_manage_series, show_filesec_actions,
     show_series_management_menu, show_series_reorder_menu,
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
-    show_journey_update_tmpl_menu, show_journey_manual_update_tmpl, show_journey_scan_update_tmpl,
+    show_journey_manual_update_tmpl, show_journey_scan_update_tmpl,
     show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
     show_journey_scan_button_menu, show_journey_ep_button_format,
@@ -1833,7 +1833,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
     elif data.startswith("j_up_tmpl_menu_"):
         journey_id = int(data.split("_")[4])
         await callback.answer()
-        await show_journey_update_tmpl_menu(client, callback.message.chat.id, callback.message.id, journey_id)
+        await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
     elif data.startswith("j_manual_up_tmpl_reset_"):
