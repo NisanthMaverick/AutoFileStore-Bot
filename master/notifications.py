@@ -9,12 +9,20 @@ import database
 from config import OWNER_ID
 from .fillings import format_fillings, to_small_text, apply_message_style
 
-# Pending debounce batches: key -> {"client", "series_id", "metadata", "qualities", "task"}
+# Pending batches awaiting end-of-series sticker:
+# series_id -> {
+#   "client": Client,
+#   "series_id": int,
+#   "source_chat_id": int | None,
+#   "qualities": set[str],
+#   "episode_numbers": set[int],
+#   "episode_ranges": list[tuple[int, int]],
+#   "season_numbers": set[int],
+#   "file_count": int,
+# }
 PENDING_UPDATE_BATCHES = {}
 # Pending admin approvals: alert_id -> {"chat_id", "msg_text", "series_name", "journey_name", "quality", "update_channel"}
 PENDING_APPROVAL_ALERTS = {}
-
-DEBOUNCE_SECONDS = 15
 
 
 def _quality_sort_key(q: str):
@@ -22,39 +30,57 @@ def _quality_sort_key(q: str):
     return (0, int(m.group(1))) if m else (1, str(q))
 
 
-def _resolve_episode_bounds(meta: dict):
-    ep_num = meta.get("episode_number")
-    ep_range = meta.get("episode_range")
-    start = meta.get("start")
-    end = meta.get("end")
-    if not start and ep_range:
-        m = re.findall(r"\d+", str(ep_range))
-        if len(m) >= 2:
-            start = int(m[0])
-            end = int(m[1])
-    elif not start and ep_num is not None:
-        start = ((ep_num - 1) // 4) * 4 + 1
-        end = start + 3
-    return start, end, ep_num
+def _resolve_batch_episode_bounds(batch: dict):
+    """Compute exact min/max episode bounds dynamically from uploaded files or text context."""
+    ep_nums = batch.get("episode_numbers") or set()
+    ep_ranges = batch.get("episode_ranges") or []
+
+    if ep_nums:
+        return min(ep_nums), max(ep_nums)
+    if ep_ranges:
+        starts = [r[0] for r in ep_ranges]
+        ends = [r[1] for r in ep_ranges]
+        return min(starts), max(ends)
+    return None, None
 
 
-async def _flush_update_batch(batch_key):
-    """Wait for debounce window, combine qualities, and send an approval prompt to the Owner in Main Bot."""
-    try:
-        await asyncio.sleep(DEBOUNCE_SECONDS)
-    except asyncio.CancelledError:
-        return
-
-    batch = PENDING_UPDATE_BATCHES.pop(batch_key, None)
+def _get_or_init_batch(series_id: int, client: Client = None, source_chat_id: int = None) -> dict:
+    batch = PENDING_UPDATE_BATCHES.get(series_id)
     if not batch:
+        batch = {
+            "client": client,
+            "series_id": series_id,
+            "source_chat_id": source_chat_id,
+            "qualities": set(),
+            "episode_numbers": set(),
+            "episode_ranges": [],
+            "season_numbers": set(),
+            "file_count": 0,
+        }
+        PENDING_UPDATE_BATCHES[series_id] = batch
+    else:
+        if client is not None:
+            batch["client"] = client
+        if source_chat_id is not None:
+            batch["source_chat_id"] = source_chat_id
+    return batch
+
+
+def record_series_text_context(series_id: int, start: int, end: int, season_num: int = None, source_chat_id: int = None):
+    """Record episode range context from a channel text header without triggering a notification."""
+    if start is None or end is None:
         return
+    batch = _get_or_init_batch(series_id, source_chat_id=source_chat_id)
+    batch["episode_ranges"].append((int(start), int(end)))
+    if season_num is not None:
+        batch["season_numbers"].add(int(season_num))
 
-    client: Client = batch["client"]
-    series_id: int = batch["series_id"]
-    meta: dict = batch["metadata"]
-    qualities = sorted(batch["qualities"], key=_quality_sort_key)
-    combined_quality = ", ".join(qualities) if qualities else "720p"
 
+async def record_series_file_update(client: Client, series_id: int, metadata: dict = None, source_chat_id: int = None):
+    """
+    Record an uploaded file's metadata (quality, episode, season) into the pending batch for this series.
+    Does NOT send any notification until a completion sticker is received in the source channel.
+    """
     try:
         series = await database.get_series(series_id)
         if not series or not series.get("journey_id"):
@@ -66,20 +92,81 @@ async def _flush_update_batch(batch_key):
         if not journey.get("update_channel_enabled", True):
             return
 
+        meta = metadata or {}
+        batch = _get_or_init_batch(series_id, client=client, source_chat_id=source_chat_id)
+        batch["file_count"] += 1
+
+        quality = meta.get("resolution") or meta.get("quality") or "720p"
+        if quality:
+            batch["qualities"].add(str(quality).lower() if str(quality).lower().endswith("p") else str(quality))
+
+        season_num = meta.get("season_number")
+        if season_num is not None:
+            batch["season_numbers"].add(int(season_num))
+
+        ep_num = meta.get("episode_number")
+        if ep_num is not None:
+            batch["episode_numbers"].add(int(ep_num))
+
+        ep_range = meta.get("episode_range")
+        if ep_range:
+            m = re.findall(r"\d+", str(ep_range))
+            if len(m) >= 2:
+                batch["episode_ranges"].append((int(m[0]), int(m[1])))
+    except Exception as e:
+        print(f"Error in record_series_file_update: {e}")
+
+
+async def trigger_journey_update_notification(client: Client, series_id: int, metadata: dict = None, source_chat_id: int = None):
+    """Compatibility wrapper: queues file metadata into the sticker-gated pending batch."""
+    await record_series_file_update(client, series_id, metadata=metadata, source_chat_id=source_chat_id)
+
+
+async def flush_series_update_batch(series_id: int) -> bool:
+    """Consolidate all pending files/qualities for a series and send one approval prompt to OWNER_ID."""
+    batch = PENDING_UPDATE_BATCHES.pop(series_id, None)
+    if not batch or batch.get("file_count", 0) <= 0:
+        return False
+
+    client: Client = batch.get("client")
+    if not client:
+        return False
+
+    qualities = sorted(batch["qualities"], key=_quality_sort_key)
+    combined_quality = ", ".join(qualities) if qualities else "720p"
+
+    try:
+        series = await database.get_series(series_id)
+        if not series or not series.get("journey_id"):
+            return False
+
+        journey = await database.get_journey(series["journey_id"])
+        if not journey or not journey.get("update_channel_id"):
+            return False
+        if not journey.get("update_channel_enabled", True):
+            return False
+
         update_channel = journey["update_channel_id"].strip()
         if not update_channel:
-            return
+            return False
 
         chat_id = int(update_channel) if update_channel.startswith("-100") or update_channel.isdigit() else update_channel
 
         settings = await database.get_settings()
-        primary_clone = settings.get("primary_clone_username")
-        bot_username = primary_clone if primary_clone else (getattr(client.me, "username", "") or "")
+        primary_clone = (settings.get("primary_clone_username") or "").lstrip("@").strip()
+        main_username = (getattr(client.me, "username", "") or "").lstrip("@").strip()
+        bot_username = primary_clone if primary_clone else main_username
 
         tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
 
-        season = meta.get("season_number") or 1
-        start, end, ep_num = _resolve_episode_bounds(meta)
+        season_nums = batch.get("season_numbers") or set()
+        season = max(season_nums) if season_nums else 1
+        start, end = _resolve_batch_episode_bounds(batch)
+
+        if start is not None and end is not None:
+            episodes_str = f"{start:02d} - {end:02d}" if start != end else f"{start:02d}"
+        else:
+            episodes_str = ""
 
         now = datetime.now()
         fillings_data = {
@@ -88,12 +175,13 @@ async def _flush_update_batch(batch_key):
             "date": now.strftime("%d-%m-%Y"),
             "date_short": now.strftime("%d-%m-%y"),
             "date_small": to_small_text(now.strftime("%d-%m-%y")),
-            "episodes": f"{start:02d} - {end:02d}" if (start and end) else (f"{ep_num:02d}" if ep_num else ""),
-            "start": f"{start:02d}" if start else "",
-            "end": f"{end:02d}" if end else "",
+            "episodes": episodes_str,
+            "start": f"{start:02d}" if start is not None else "",
+            "end": f"{end:02d}" if end is not None else "",
             "season": f"{season:02d}" if season else "01",
             "quality": combined_quality,
             "bot_username": bot_username,
+            "clone_bot": primary_clone or bot_username,
         }
 
         msg_text = format_fillings(tmpl, fillings_data)
@@ -109,13 +197,14 @@ async def _flush_update_batch(batch_key):
             "update_channel": update_channel,
         }
 
-        ep_label = fillings_data["episodes"] or "Latest"
+        ep_label = episodes_str or "Latest"
         prompt_text = (
             f"📢 **Series Update Ready to Post**\n━━━━━━━━━━━━━━━━━━━━\n\n"
             f"🎬 **Series:** {series['title']}\n"
             f"🗺️ **Journey:** {journey['name']}\n"
             f"🎞 **Episodes:** `{ep_label}`\n"
             f"🎚 **Qualities:** `{combined_quality}`\n"
+            f"📦 **Files Uploaded:** `{batch['file_count']}`\n"
             f"📣 **Target Channel:** `{update_channel}`\n\n"
             f"Choose **Preview Message** to inspect the exact post here in the bot, **Send Message** to post it to the channel, or **Close** to skip:"
         )
@@ -132,51 +221,25 @@ async def _flush_update_batch(batch_key):
         if OWNER_ID:
             try:
                 await client.send_message(chat_id=OWNER_ID, text=prompt_text, reply_markup=markup)
+                return True
             except Exception as err:
                 print(f"Failed to send update approval prompt to OWNER_ID {OWNER_ID}: {err}")
     except Exception as e:
-        print(f"Error in _flush_update_batch: {e}")
+        print(f"Error in flush_series_update_batch: {e}")
+    return False
 
 
-async def trigger_journey_update_notification(client: Client, series_id: int, metadata: dict = None):
-    """
-    Queues an episode update notification with a short debounce window so multiple qualities
-    (e.g. 480p, 720p, 1080p) for the same series/episode combine into a single approval prompt.
-    """
-    try:
-        series = await database.get_series(series_id)
-        if not series or not series.get("journey_id"):
-            return
-
-        journey = await database.get_journey(series["journey_id"])
-        if not journey or not journey.get("update_channel_id"):
-            return
-        if not journey.get("update_channel_enabled", True):
-            return
-
-        meta = metadata or {}
-        start, end, ep_num = _resolve_episode_bounds(meta)
-        quality = meta.get("resolution") or meta.get("quality") or "720p"
-        batch_key = (series_id, start, end, ep_num)
-
-        existing = PENDING_UPDATE_BATCHES.get(batch_key)
-        if existing:
-            if existing.get("task") and not existing["task"].done():
-                existing["task"].cancel()
-            existing["qualities"].add(quality)
-            existing["metadata"] = {**existing["metadata"], **meta}
-            existing["client"] = client
-            existing["task"] = asyncio.create_task(_flush_update_batch(batch_key))
-        else:
-            PENDING_UPDATE_BATCHES[batch_key] = {
-                "client": client,
-                "series_id": series_id,
-                "metadata": dict(meta),
-                "qualities": {quality},
-                "task": asyncio.create_task(_flush_update_batch(batch_key)),
-            }
-    except Exception as e:
-        print(f"Error in trigger_journey_update_notification: {e}")
+async def flush_updates_for_channel(source_chat_id: int) -> int:
+    """Flush all pending series batches originating from a given source channel."""
+    matching_series_ids = [
+        sid for sid, batch in list(PENDING_UPDATE_BATCHES.items())
+        if batch.get("source_chat_id") == source_chat_id
+    ]
+    flushed = 0
+    for sid in matching_series_ids:
+        if await flush_series_update_batch(sid):
+            flushed += 1
+    return flushed
 
 
 async def approve_pending_update_alert(client: Client, alert_id: str) -> tuple[bool, str]:

@@ -34,6 +34,9 @@ def format_fillings(template: str, data: dict) -> str:
       {quality}                : Quality (e.g. 480p, 720p, 1080p)
       {bot_username}           : Clone/Main Bot Username
       {bot_link}               : Bot username with @
+      {clone_bot}              : Primary Redirect Clone Bot Username
+      {clone_link}             : Primary Redirect Clone Bot username with @
+      {clone_url}              : Primary Redirect Clone Bot t.me URL
     """
     if not template:
         return ""
@@ -59,6 +62,12 @@ def format_fillings(template: str, data: dict) -> str:
     if bot_username.startswith("@"):
         bot_username = bot_username[1:]
     bot_link = f"@{bot_username}" if bot_username else ""
+
+    clone_bot = data.get("clone_bot") or bot_username
+    if clone_bot.startswith("@"):
+        clone_bot = clone_bot[1:]
+    clone_link = f"@{clone_bot}" if clone_bot else ""
+    clone_url = f"https://t.me/{clone_bot}" if clone_bot else ""
     
     replacements = {
         "{series_name}": series_name,
@@ -77,7 +86,12 @@ def format_fillings(template: str, data: dict) -> str:
         "{quality}": quality,
         "{bot_username}": bot_username,
         "{bot_link}": bot_link,
-        "{bot_mention}": bot_link
+        "{bot_mention}": bot_link,
+        "{clone_bot_username}": clone_bot,
+        "{clone_bot_link}": clone_link,
+        "{clone_bot}": clone_bot,
+        "{clone_link}": clone_link,
+        "{clone_url}": clone_url,
     }
     
     res = template
@@ -133,6 +147,9 @@ def get_fillings_help_text() -> str:
         "• `{season}` — Season Number (e.g. `01`)\n"
         "• `{quality}` — Quality resolution (e.g. `720p`, or comma-separated `480p, 720p, 1080p` when multiple qualities are updated)\n"
         "• `{bot_username}` — Bot username (e.g. `FileStoreClone_bot`)\n"
-        "• `{bot_link}` — Bot username with `@` (e.g. `@FileStoreClone_bot`)\n\n"
+        "• `{bot_link}` — Bot username with `@` (e.g. `@FileStoreClone_bot`)\n"
+        "• `{clone_bot}` — Primary Redirect Clone Bot username\n"
+        "• `{clone_link}` — Primary Redirect Clone Bot with `@` (e.g. `@CloneBot`)\n"
+        "• `{clone_url}` — Primary Redirect Clone Bot link (`https://t.me/CloneBot`)\n\n"
         "🎨 **Text Styles:** `**Bold**`, `__Italic__`, `**__Bold Italic__**`, `` `Mono` ``\n"
     )

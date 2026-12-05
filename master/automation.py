@@ -11,7 +11,12 @@ from db.models import SessionLocal, FileRecord, SeriesSection
 from .ai_parser import parse_file_metadata
 from .helpers import log_admin_action, get_readable_size
 from .fillings import format_fillings, to_small_text
-from .notifications import trigger_journey_update_notification
+from .notifications import (
+    record_series_file_update,
+    record_series_text_context,
+    flush_series_update_batch,
+    flush_updates_for_channel,
+)
 
 def _check_file_duplicate_sync(series_id: int, file_name: str, file_size: int) -> bool:
     with SessionLocal() as session:
@@ -377,6 +382,7 @@ async def _handle_text_message_automation(client: Client, message: Message):
             break
             
     print(f"Text configuration matched: Series: {series_name}, Season: {season_num}, Range: EP ({start}-{end}), Quality: {quality}")
+    record_series_text_context(series_id, start, end, season_num=season_num, source_chat_id=message.chat.id)
     
     # 3. Create Season, Quality, and Episode buttons/folders in DB
     
@@ -592,8 +598,8 @@ async def _import_single_file_sequentially(client: Client, message: Message, ser
     primary = settings.get("primary_clone_username")
     link_str = f"https://t.me/{primary}?start=file_{file_code}" if primary else f"file_{file_code}"
     
-    # Trigger Journey update notification message to channel if configured
-    asyncio.create_task(trigger_journey_update_notification(client, series_id, metadata))
+    # Record file into sticker-gated pending update batch
+    await record_series_file_update(client, series_id, metadata, source_chat_id=message.chat.id)
     
     await log_admin_action(
         f"🤖 **AI Auto-Stored File**\n"
@@ -606,6 +612,37 @@ async def _import_single_file_sequentially(client: Client, message: Message, ser
     )
     print(f"Successfully auto-stored: {file_name} in Section {section_id}")
 
+async def handle_sticker_automation(client: Client, message: Message):
+    """When any sticker is posted in a tracked source channel, finalize and send the consolidated series update prompt."""
+    if not message.sticker:
+        return
+
+    chat_id_str = str(message.chat.id)
+    chat_username = f"@{message.chat.username}" if message.chat.username else None
+
+    series_obj = await database.get_series_by_channel(chat_id_str)
+    if not series_obj and chat_username:
+        series_obj = await database.get_series_by_channel(chat_username)
+
+    if series_obj:
+        series_id = series_obj["id"]
+        # Wait for any in-flight file import queue for this series to finish
+        queue_task = QUEUE_LOCKS.get(series_id)
+        if queue_task and not queue_task.done():
+            try:
+                await queue_task
+            except Exception:
+                pass
+        await flush_series_update_batch(series_id)
+        await flush_updates_for_channel(message.chat.id)
+    else:
+        # Global weekly source channel: wait for any active import queues, then flush batches for this chat
+        active_tasks = [t for t in list(QUEUE_LOCKS.values()) if t and not t.done()]
+        if active_tasks:
+            await asyncio.gather(*active_tasks, return_exceptions=True)
+        await flush_updates_for_channel(message.chat.id)
+
+
 def register_automation_handlers(app: Client):
     # Register the automation handler to listen to all channels
     print("Registering Weekly Web Series Automation on channel posts...")
@@ -616,6 +653,8 @@ def register_automation_handlers(app: Client):
             media = message.document or message.video or message.audio
             if media:
                 await handle_new_file_automation(client, message)
+            elif message.sticker:
+                await handle_sticker_automation(client, message)
             elif message.text:
                 await handle_text_message_automation(client, message)
         except Exception as e:

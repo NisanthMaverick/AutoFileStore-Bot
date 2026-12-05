@@ -237,7 +237,9 @@ async def show_series_browse(client: Client, chat_id: int, message_id: int, seri
         for s in sections:
             formatted_name = format_sec_name_btn(s['name'])
             if s.get("sec_type") == "files":
-                btn = InlineKeyboardButton(f"📥 {formatted_name}", callback_data=f"filesec_act_{series_id}_{s['id']}_{library_skip}")
+                has_leading_emoji = bool(formatted_name.lstrip()) and not formatted_name.lstrip()[0].isascii()
+                btn_label = formatted_name if has_leading_emoji else f"📥 {formatted_name}"
+                btn = InlineKeyboardButton(btn_label, callback_data=f"filesec_act_{series_id}_{s['id']}_{library_skip}")
             else:
                 btn = InlineKeyboardButton(f"📁 {formatted_name}", callback_data=f"browse_sec_{series_id}_{s['id']}_{library_skip}")
             row.append(btn)
@@ -454,6 +456,7 @@ def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot") ->
         "season": "01",
         "quality": "480p, 720p, 1080p",
         "bot_username": bot_username or "SampleBot",
+        "clone_bot": bot_username or "SampleBot",
     }
     rendered = format_fillings(tmpl, sample_data)
     return apply_message_style(rendered, style)
