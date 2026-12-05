@@ -142,6 +142,30 @@ def guess_episode_button_style(existing_sections: list) -> str:
                 return "spaces_dash"
     return "brackets_spaces"
 
+async def format_episode_button_name(series_id: int, start: int, end: int, season_num: int, quality: str) -> str:
+    """Format an episode range button name using the Journey's button_name_template (or default)."""
+    series_ref = await database.get_series(series_id)
+    journey = None
+    if series_ref and series_ref.get("journey_id"):
+        journey = await database.get_journey(series_ref["journey_id"])
+
+    btn_tmpl = (journey and journey.get("button_name_template")) or "📥 Ep ({start} - {end}) {date_small}"
+    now = datetime.now()
+    fill_data = {
+        "series_name": series_ref["title"] if series_ref else "",
+        "journey_name": journey["name"] if journey else "",
+        "start": f"{start:02d}",
+        "end": f"{end:02d}",
+        "episodes": f"{start:02d} - {end:02d}",
+        "season": f"{season_num:02d}",
+        "date": now.strftime("%d-%m-%Y"),
+        "date_short": now.strftime("%d-%m-%y"),
+        "date_small": to_small_text(now.strftime("%d-%m-%y")),
+        "quality": quality,
+    }
+    return format_fillings(btn_tmpl, fill_data)
+
+
 section_lock = asyncio.Lock()
 
 async def get_or_create_section_for_file(series_id: int, metadata: dict) -> int:
@@ -235,27 +259,7 @@ async def _get_or_create_section_for_file(series_id: int, metadata: dict) -> int
                 return sec["id"]
                 
         # Use Journey button_name_template if configured, or default with superscript date
-        series_ref = await database.get_series(series_id)
-        journey = None
-        if series_ref and series_ref.get("journey_id"):
-            journey = await database.get_journey(series_ref["journey_id"])
-            
-        btn_tmpl = (journey and journey.get("button_name_template")) or "📥 Ep ({start} - {end}) {date_small}"
-        
-        now = datetime.now()
-        fill_data = {
-            "series_name": series_ref["title"] if series_ref else "",
-            "journey_name": journey["name"] if journey else "",
-            "start": f"{start:02d}",
-            "end": f"{end:02d}",
-            "episodes": f"{start:02d} - {end:02d}",
-            "season": f"{season_num:02d}",
-            "date": now.strftime("%d-%m-%Y"),
-            "date_short": now.strftime("%d-%m-%y"),
-            "date_small": to_small_text(now.strftime("%d-%m-%y")),
-            "quality": quality
-        }
-        name = format_fillings(btn_tmpl, fill_data)
+        name = await format_episode_button_name(series_id, start, end, season_num, quality)
             
         return await database.create_section(
             name=name,
@@ -431,15 +435,7 @@ async def _handle_text_message_automation(client: Client, message: Message):
             break
             
     if not range_exists:
-        style = guess_episode_button_style(range_sections)
-        if style == "brackets_spaces":
-            name = f"EP ({start:02d} - {end:02d})"
-        elif style == "brackets_spaces_dash":
-            name = f"EP ({start:02d} – {end:02d})"
-        elif style == "spaces":
-            name = f"EP {start:02d} - {end:02d}"
-        else:
-            name = f"EP {start:02d} – {end:02d}"
+        name = await format_episode_button_name(series_id, start, end, season_num, quality)
             
         await database.create_section(
             name=name,
