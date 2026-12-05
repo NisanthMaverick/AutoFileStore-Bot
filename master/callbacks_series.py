@@ -1784,6 +1784,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             "🎬 **Create New Series**\n\nPlease enter the **Series Title**:\n\n❌ Send `/cancel` to abort.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"list_j_series_{journey_id}_0")]])
         )
+        return True
     elif data.startswith("config_j_db_"):
         journey_id = int(data.split("_")[3])
         await callback.answer()
