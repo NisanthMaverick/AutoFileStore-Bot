@@ -236,7 +236,7 @@ async def _get_or_create_section_for_file(series_id: int, metadata: dict) -> int
                 
         if quality_folder_id is None:
             # Create Quality folder
-            quality_folder_name = f"{quality} 🔰" if "480p" in quality or "720p" in quality else quality
+            quality_folder_name = quality if "🔰" in quality else f"{quality} 🔰"
             quality_folder_id = await database.create_section(
                 name=quality_folder_name,
                 series_id=series_id,
@@ -418,7 +418,7 @@ async def _handle_text_message_automation(client: Client, message: Message):
             break
             
     if quality_folder_id is None:
-        quality_folder_name = f"{quality} 🔰" if "480p" in quality or "720p" in quality else quality
+        quality_folder_name = quality if "🔰" in quality else f"{quality} 🔰"
         quality_folder_id = await database.create_section(
             name=quality_folder_name,
             series_id=series_id,

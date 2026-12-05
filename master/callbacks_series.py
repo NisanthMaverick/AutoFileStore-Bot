@@ -131,6 +131,7 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
         
         # Group files: key is (season, start, end, quality), value is list of message objects
         groups = {}
+        scanned_events = []
         
         while current_id > min_id:
             # ── Pause wait loop during scanning ──
@@ -206,6 +207,27 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
                     except Exception:
                         pass
                         
+                if msg.sticker:
+                    scanned_events.append((msg.id, "sticker", None))
+                    continue
+
+                if msg.text and not (msg.document or msg.video or msg.audio):
+                    txt = msg.text.strip()
+                    m_season = re.search(r'(?:season|s)\s*(\d+)', txt, re.IGNORECASE)
+                    t_season = int(m_season.group(1)) if m_season else 1
+                    m_range = re.search(r'ep\s*\(\s*(\d+)\s*[-–]\s*(\d+)\s*\)', txt, re.IGNORECASE)
+                    if not m_range:
+                        m_range = re.search(r'ep\s*(\d+)\s*[-–]\s*(\d+)', txt, re.IGNORECASE)
+                    if m_range:
+                        t_start, t_end = int(m_range.group(1)), int(m_range.group(2))
+                        t_quality = None
+                        for q in ["480p", "720p", "1080p", "2160p", "4k"]:
+                            if q in txt.lower():
+                                t_quality = q
+                                break
+                        scanned_events.append((msg.id, "text", (t_season, t_quality, t_start, t_end)))
+                    continue
+
                 media = msg.document or msg.video or msg.audio
                 if not media:
                     continue
@@ -217,28 +239,63 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
                     missing_count += 1
                     caption = msg.caption or ""
                     metadata = await parse_file_metadata(file_name, caption)
-                    quality = metadata.get("resolution") or metadata.get("quality") or "720p"
-                    season = metadata.get("season_number") or 1
-                    ep_num = metadata.get("episode_number")
-                    ep_range = metadata.get("episode_range")
-                    
-                    start = 1
-                    end = 4
-                    if ep_range:
-                        m_digits = re.findall(r'\d+', ep_range)
-                        if len(m_digits) >= 2:
-                            start = int(m_digits[0])
-                            end = int(m_digits[1])
-                    elif ep_num is not None:
-                        start = ((ep_num - 1) // 4) * 4 + 1
-                        end = start + 3
-                        
-                    key = (season, start, end, quality)
-                    if key not in groups:
-                        groups[key] = []
-                    groups[key].append(msg)
+                    scanned_events.append((msg.id, "media", (msg, metadata)))
                     
             await asyncio.sleep(0.5)
+
+        # Process scanned events in chronological order to match text headers & stickers dynamically
+        scanned_events.sort(key=lambda x: x[0])
+        active_text_ranges = {}
+        session_idx = 0
+        unbounded_buckets = {}
+
+        for _, ev_type, payload in scanned_events:
+            if ev_type == "sticker":
+                active_text_ranges.clear()
+                session_idx += 1
+            elif ev_type == "text":
+                t_season, t_quality, t_start, t_end = payload
+                active_text_ranges[(t_season, t_quality)] = (t_start, t_end)
+            elif ev_type == "media":
+                msg, metadata = payload
+                quality = metadata.get("resolution") or metadata.get("quality") or "720p"
+                season = metadata.get("season_number") or 1
+                ep_num = metadata.get("episode_number")
+                ep_range = metadata.get("episode_range")
+
+                if ep_range:
+                    m_digits = re.findall(r'\d+', ep_range)
+                    if len(m_digits) >= 2:
+                        start, end = int(m_digits[0]), int(m_digits[1])
+                        groups.setdefault((season, start, end, quality), []).append(msg)
+                        continue
+
+                txt_range = active_text_ranges.get((season, quality)) or active_text_ranges.get((season, None))
+                if txt_range and (ep_num is None or txt_range[0] <= ep_num <= txt_range[1]):
+                    start, end = txt_range
+                    groups.setdefault((season, start, end, quality), []).append(msg)
+                else:
+                    unbounded_buckets.setdefault((session_idx, season, quality), []).append((msg, metadata))
+
+        for (_, season, quality), items in unbounded_buckets.items():
+            ep_nums = [m[1].get("episode_number") for m in items if m[1].get("episode_number") is not None]
+            if ep_nums:
+                min_ep, max_ep = min(ep_nums), max(ep_nums)
+                if max_ep - min_ep <= 3:
+                    for msg, _ in items:
+                        groups.setdefault((season, min_ep, max_ep, quality), []).append(msg)
+                else:
+                    for msg, meta in items:
+                        ep = meta.get("episode_number")
+                        if ep is not None:
+                            s_ep = ((ep - 1) // 4) * 4 + 1
+                            e_ep = s_ep + 3
+                        else:
+                            s_ep, e_ep = min_ep, max_ep
+                        groups.setdefault((season, s_ep, e_ep, quality), []).append(msg)
+            else:
+                for msg, _ in items:
+                    groups.setdefault((season, 1, max(1, len(items)), quality), []).append(msg)
             
         # Sort groups ascending by season then episode-start so EP01 forwards before EP90
         sorted_groups = sorted(groups.items(), key=lambda x: (x[0][0], x[0][1]))
