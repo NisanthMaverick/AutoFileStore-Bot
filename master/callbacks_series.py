@@ -12,7 +12,7 @@ from .ui_files import (
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
     show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
-    show_journey_manual_button_menu, show_journey_scan_button_menu, show_journey_ep_button_format,
+    show_journey_scan_button_menu, show_journey_ep_button_format,
     show_journey_scan_button_format,
     show_journey_season_button_format, SEASON_BUTTON_PRESETS, DEFAULT_SEASON_BUTTON_TEMPLATE,
     show_journey_quality_button_format, QUALITY_BUTTON_PRESETS, DEFAULT_QUALITY_BUTTON_TEMPLATE,
@@ -1835,12 +1835,6 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         journey_id = int(data.split("_")[3])
         await callback.answer()
         await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
-        return True
-
-    elif data.startswith("j_manual_btn_menu_"):
-        journey_id = int(data.split("_")[4])
-        await callback.answer()
-        await show_journey_manual_button_menu(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
     elif data.startswith("j_scan_btn_menu_"):
