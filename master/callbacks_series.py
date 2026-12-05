@@ -10,6 +10,7 @@ from .ui_files import (
     show_folder_management, show_series_browse, show_manage_series, show_filesec_actions,
     show_series_management_menu, show_series_reorder_menu,
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
+    show_journey_update_tmpl_menu, show_journey_scan_update_tmpl,
     show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
     show_journey_scan_button_menu, show_journey_ep_button_format,
@@ -23,6 +24,8 @@ from .ui_files import (
 from .ui_config import show_auto_delete_menu
 from .notifications import (
     trigger_journey_update_notification,
+    record_series_file_update,
+    flush_series_update_batch,
     approve_pending_update_alert,
     get_pending_update_alert,
     discard_pending_update_alert,
@@ -457,6 +460,7 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
                         series_id=series_id, episode_number=None, section_id=section_id_auto
                     )
                     auto_imported += 1
+                    await record_series_file_update(client, series_id, dummy_meta, source_chat_id=chat_id, is_scan=True)
                     # Force a live update after each successful import
                     last_edit_time = 0.0
                     await _live_update(fname, batch_label, auto_imported, total_files_all)
@@ -497,6 +501,8 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
         elapsed_str = f"{elapsed_mins}m {elapsed_secs:02d}s" if elapsed_mins else f"{elapsed_secs}s"
         
         if auto_mode:
+            if auto_imported > 0:
+                await flush_series_update_batch(series_id)
             bar_done = _build_progress_bar(auto_imported, total_files_all)
             summary_text = (
                 f"✅ **Auto-Import Completed!**\n"
@@ -1789,6 +1795,66 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             await callback.answer("Journey not found.", show_alert=True)
         return True
 
+    elif data.startswith("j_up_tmpl_menu_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_update_tmpl_menu(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_scan_up_tmpl_reset_"):
+        journey_id = int(data.split("_")[5])
+        await database.update_journey_settings(journey_id, scan_update_msg_template="")
+        await callback.answer("🔄 Reset Auto Scan Msg Template to inherit Manual Template!")
+        await show_journey_scan_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_scan_up_tmpl_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_scan_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_scan_up_msg_preview_"):
+        journey_id = int(data.split("_")[5])
+        j = await database.get_journey(journey_id)
+        if not j:
+            return await callback.answer("Journey not found.", show_alert=True)
+        settings = await database.get_settings()
+        bot_username = settings.get("primary_clone_username") or (getattr(client.me, "username", "") or "SampleBot")
+        preview_msg_text = render_update_msg_preview(j, bot_username, is_scan=True)
+        await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
+        sent_preview = await client.send_message(
+            chat_id=callback.message.chat.id,
+            text=preview_msg_text,
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ Close Preview", callback_data="close_upd_preview")]])
+        )
+        async def _delete_scan_up_preview_later(msg):
+            await asyncio.sleep(8)
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+        asyncio.create_task(_delete_scan_up_preview_later(sent_preview))
+        return True
+
+    elif data.startswith("config_j_scan_up_tmpl_"):
+        journey_id = int(data.split("_")[5])
+        j = await database.get_journey(journey_id)
+        current_tmpl = (j and j.get("scan_update_msg_template")) or (j and j.get("update_msg_template")) or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+        help_text = get_fillings_help_text()
+        await callback.answer()
+        ADMIN_STATES[user_id] = {"state": "waiting_for_j_scan_update_template", "message_id": callback.message.id, "data": {"journey_id": journey_id}}
+        await callback.message.edit_text(
+            f"🤖 **Configure Auto Scan Update Msg Template**\n\n"
+            f"Current Template:\n`{current_tmpl}`\n\n"
+            f"{help_text}\n"
+            f"Send your new Auto Scan message template below.\n"
+            f"To reset to inherit Manual template, send `default`.\n\n"
+            f"❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_scan_up_tmpl_{journey_id}")]])
+        )
+        return True
+
     elif data.startswith("j_up_msg_preview_"):
         journey_id = int(data.split("_")[4])
         j = await database.get_journey(journey_id)
@@ -2092,7 +2158,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             f"Send your new message template below.\n"
             f"To reset to default template, send `default`.\n\n"
             f"❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_update_alerts_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_up_tmpl_menu_{journey_id}")]])
         )
         return True
 

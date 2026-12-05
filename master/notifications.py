@@ -44,7 +44,7 @@ def _resolve_batch_episode_bounds(batch: dict):
     return None, None
 
 
-def _get_or_init_batch(series_id: int, client: Client = None, source_chat_id: int = None) -> dict:
+def _get_or_init_batch(series_id: int, client: Client = None, source_chat_id: int = None, is_scan: bool = False) -> dict:
     batch = PENDING_UPDATE_BATCHES.get(series_id)
     if not batch:
         batch = {
@@ -56,6 +56,7 @@ def _get_or_init_batch(series_id: int, client: Client = None, source_chat_id: in
             "episode_ranges": [],
             "season_numbers": set(),
             "file_count": 0,
+            "is_scan": is_scan,
         }
         PENDING_UPDATE_BATCHES[series_id] = batch
     else:
@@ -63,6 +64,8 @@ def _get_or_init_batch(series_id: int, client: Client = None, source_chat_id: in
             batch["client"] = client
         if source_chat_id is not None:
             batch["source_chat_id"] = source_chat_id
+        if is_scan:
+            batch["is_scan"] = True
     return batch
 
 
@@ -76,10 +79,10 @@ def record_series_text_context(series_id: int, start: int, end: int, season_num:
         batch["season_numbers"].add(int(season_num))
 
 
-async def record_series_file_update(client: Client, series_id: int, metadata: dict = None, source_chat_id: int = None):
+async def record_series_file_update(client: Client, series_id: int, metadata: dict = None, source_chat_id: int = None, is_scan: bool = False):
     """
     Record an uploaded file's metadata (quality, episode, season) into the pending batch for this series.
-    Does NOT send any notification until a completion sticker is received in the source channel.
+    Does NOT send any notification until a completion sticker is received in the source channel (or flushed by scan).
     """
     try:
         series = await database.get_series(series_id)
@@ -93,7 +96,7 @@ async def record_series_file_update(client: Client, series_id: int, metadata: di
             return
 
         meta = metadata or {}
-        batch = _get_or_init_batch(series_id, client=client, source_chat_id=source_chat_id)
+        batch = _get_or_init_batch(series_id, client=client, source_chat_id=source_chat_id, is_scan=is_scan)
         batch["file_count"] += 1
 
         quality = meta.get("resolution") or meta.get("quality") or "720p"
@@ -157,7 +160,10 @@ async def flush_series_update_batch(series_id: int) -> bool:
         main_username = (getattr(client.me, "username", "") or "").lstrip("@").strip()
         bot_username = primary_clone if primary_clone else main_username
 
-        tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+        if batch.get("is_scan") and journey.get("scan_update_msg_template"):
+            tmpl = journey["scan_update_msg_template"]
+        else:
+            tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
 
         season_nums = batch.get("season_numbers") or set()
         season = max(season_nums) if season_nums else 1

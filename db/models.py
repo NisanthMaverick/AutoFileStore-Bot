@@ -67,6 +67,7 @@ class Journey(Base):
     update_channel_id = Column(String, default="")
     update_channel_enabled = Column(Boolean, default=True)
     update_msg_template = Column(Text, default="{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}")
+    scan_update_msg_template = Column(Text, default="")
     update_msg_style = Column(String, default="normal")
     button_name_template = Column(String, default="📥 Ep ({start} - {end}) {date_small}")
     scan_button_name_template = Column(String, default="")
@@ -322,6 +323,10 @@ def db_init():
     if "update_msg_template" not in columns_journeys:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE journeys ADD COLUMN update_msg_template TEXT DEFAULT '{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}'"))
+            conn.commit()
+    if "scan_update_msg_template" not in columns_journeys:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE journeys ADD COLUMN scan_update_msg_template TEXT DEFAULT ''"))
             conn.commit()
     if "update_msg_style" not in columns_journeys:
         with engine.connect() as conn:
