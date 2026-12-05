@@ -12,6 +12,7 @@ from .ui_files import (
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
     show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
+    show_journey_manual_button_menu, show_journey_scan_button_menu, show_journey_ep_button_format,
     show_journey_scan_button_format,
     show_journey_season_button_format, SEASON_BUTTON_PRESETS, DEFAULT_SEASON_BUTTON_TEMPLATE,
     show_journey_quality_button_format, QUALITY_BUTTON_PRESETS, DEFAULT_QUALITY_BUTTON_TEMPLATE,
@@ -1836,6 +1837,24 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
+    elif data.startswith("j_manual_btn_menu_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_manual_button_menu(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_scan_btn_menu_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_scan_button_menu(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_ep_btn_format_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_ep_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
     elif data.startswith("j_scan_btn_format_"):
         journey_id = int(data.split("_")[4])
         await callback.answer()
@@ -1843,15 +1862,19 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         return True
 
     elif data.startswith("j_season_btn_format_"):
-        journey_id = int(data.split("_")[4])
+        parts = data.split("_")
+        journey_id = int(parts[4])
+        back_mode = parts[5] if len(parts) > 5 else "manual"
         await callback.answer()
-        await show_journey_season_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        await show_journey_season_button_format(client, callback.message.chat.id, callback.message.id, journey_id, back_mode=back_mode)
         return True
 
     elif data.startswith("j_quality_btn_format_"):
-        journey_id = int(data.split("_")[4])
+        parts = data.split("_")
+        journey_id = int(parts[4])
+        back_mode = parts[5] if len(parts) > 5 else "manual"
         await callback.answer()
-        await show_journey_quality_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        await show_journey_quality_button_format(client, callback.message.chat.id, callback.message.id, journey_id, back_mode=back_mode)
         return True
 
     elif data.startswith(("j_scan_btn_preview_", "j_season_btn_preview_", "j_quality_btn_preview_")):
@@ -2034,7 +2057,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             await database.update_journey_settings(journey_id, button_name_template=preset["template"])
             await log_admin_action(f"🔘 **Journey Button Format Set** (ID: {journey_id}) to `{preset['label']}` by {callback.from_user.mention}")
             await callback.answer(f"✅ Selected: {preset['label']}")
-            await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+            await show_journey_ep_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
         else:
             await callback.answer("Invalid preset.", show_alert=True)
         return True
@@ -2044,7 +2067,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         await database.update_journey_settings(journey_id, button_name_template=DEFAULT_BUTTON_FORMAT_TEMPLATE)
         await log_admin_action(f"🔘 **Journey Button Format Reset to Default** (ID: {journey_id}) by {callback.from_user.mention}")
         await callback.answer("🔄 Reset to Default Button Format!")
-        await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        await show_journey_ep_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
     elif data.startswith("config_j_up_chan_"):
@@ -2094,7 +2117,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             f"Send your new button template below.\n"
             f"To reset to default template, send `default`.\n\n"
             f"❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_btn_format_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_ep_btn_format_{journey_id}")]])
         )
         return True
 

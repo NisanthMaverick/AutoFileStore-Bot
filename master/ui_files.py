@@ -560,7 +560,110 @@ async def show_journey_update_style(client: Client, chat_id: int, message_id: in
 
 
 async def show_journey_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):
-    """Show the grouped Button Format submenu with presets, default selection, custom input, and live preview button."""
+    """Top-level Button Format menu: choose between Manual Templates and Auto Scan Templates."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    ep_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+    scan_tmpl = journey.get("scan_button_name_template") or ""
+    season_tmpl = journey.get("season_button_template") or DEFAULT_SEASON_BUTTON_TEMPLATE
+    quality_tmpl = journey.get("quality_button_template") or DEFAULT_QUALITY_BUTTON_TEMPLATE
+
+    text = (
+        f"🔘 **Button Format — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Manual Episode:** `{ep_tmpl}`\n"
+        f"• **Auto Scan Episode:** `{scan_tmpl or ep_tmpl}`{' _(Inherited)_' if not scan_tmpl else ''}\n"
+        f"• **Season Folder:** `{season_tmpl}`\n"
+        f"• **Quality Folder:** `{quality_tmpl}`\n\n"
+        f"Select a section below to configure its templates:"
+    )
+
+    buttons = [
+        [
+            InlineKeyboardButton("✋ Manual Templates", callback_data=f"j_manual_btn_menu_{journey_id}"),
+            InlineKeyboardButton("🤖 Auto Scan", callback_data=f"j_scan_btn_menu_{journey_id}"),
+        ],
+        [
+            InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
+        ]
+    ]
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_button_format: {e}")
+
+
+async def show_journey_manual_button_menu(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Manual Templates submenu: configure Episode, Season, and Quality templates."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    ep_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+    season_tmpl = journey.get("season_button_template") or DEFAULT_SEASON_BUTTON_TEMPLATE
+    quality_tmpl = journey.get("quality_button_template") or DEFAULT_QUALITY_BUTTON_TEMPLATE
+
+    text = (
+        f"✋ **Manual Templates — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Episode Button:** `{ep_tmpl}`\n"
+        f"• **Season Folder:** `{season_tmpl}`\n"
+        f"• **Quality Folder:** `{quality_tmpl}`\n\n"
+        f"Choose which template to configure:"
+    )
+
+    buttons = [
+        [InlineKeyboardButton("📥 Episode Template", callback_data=f"j_ep_btn_format_{journey_id}")],
+        [
+            InlineKeyboardButton("📁 Season Template", callback_data=f"j_season_btn_format_{journey_id}_manual"),
+            InlineKeyboardButton("🎚 Quality Template", callback_data=f"j_quality_btn_format_{journey_id}_manual"),
+        ],
+        [InlineKeyboardButton("🔙 Back", callback_data=f"j_btn_format_{journey_id}")],
+    ]
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_manual_button_menu: {e}")
+
+
+async def show_journey_scan_button_menu(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Auto Scan Templates submenu: configure Scan Episode, Season, and Quality templates."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    ep_tmpl = journey.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+    scan_tmpl = journey.get("scan_button_name_template") or ""
+    season_tmpl = journey.get("season_button_template") or DEFAULT_SEASON_BUTTON_TEMPLATE
+    quality_tmpl = journey.get("quality_button_template") or DEFAULT_QUALITY_BUTTON_TEMPLATE
+
+    text = (
+        f"🤖 **Auto Scan Templates — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Scan Episode Button:** `{scan_tmpl or ep_tmpl}`{' _(Inherited)_' if not scan_tmpl else ''}\n"
+        f"• **Season Folder:** `{season_tmpl}`\n"
+        f"• **Quality Folder:** `{quality_tmpl}`\n\n"
+        f"Choose which template to configure:"
+    )
+
+    buttons = [
+        [InlineKeyboardButton("🤖 Scan Episode Template", callback_data=f"j_scan_btn_format_{journey_id}")],
+        [
+            InlineKeyboardButton("📁 Season Template", callback_data=f"j_season_btn_format_{journey_id}_scan"),
+            InlineKeyboardButton("🎚 Quality Template", callback_data=f"j_quality_btn_format_{journey_id}_scan"),
+        ],
+        [InlineKeyboardButton("🔙 Back", callback_data=f"j_btn_format_{journey_id}")],
+    ]
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_scan_button_menu: {e}")
+
+
+async def show_journey_ep_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Show the Episode Button Format submenu with presets, default selection, custom input, and live preview."""
     journey = await database.get_journey(journey_id)
     if not journey:
         return await show_journey_detail(client, chat_id, message_id, journey_id)
@@ -570,7 +673,7 @@ async def show_journey_button_format(client: Client, chat_id: int, message_id: i
     is_default = (current_tmpl == DEFAULT_BUTTON_FORMAT_TEMPLATE)
 
     text = (
-        f"🔘 **Button Format — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"📥 **Episode Button Format — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• **Active Template:** `{current_tmpl}`{' _(Default)_' if is_default else ''}\n"
         f"• **Live Preview:** `{preview_text}`\n\n"
         f"Tap the **Preview Button** below to see how it looks, choose a preset template, or set a custom format:"
@@ -594,20 +697,13 @@ async def show_journey_button_format(client: Client, chat_id: int, message_id: i
         InlineKeyboardButton("🔄 Reset Default", callback_data=f"j_btn_reset_{journey_id}")
     ])
     buttons.append([
-        InlineKeyboardButton("🤖 Auto Scan Template", callback_data=f"j_scan_btn_format_{journey_id}")
-    ])
-    buttons.append([
-        InlineKeyboardButton("📁 Season Template", callback_data=f"j_season_btn_format_{journey_id}"),
-        InlineKeyboardButton("🎚 Quality Template", callback_data=f"j_quality_btn_format_{journey_id}")
-    ])
-    buttons.append([
-        InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
+        InlineKeyboardButton("🔙 Back", callback_data=f"j_manual_btn_menu_{journey_id}")
     ])
 
     try:
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
-        print(f"Error rendering show_journey_button_format: {e}")
+        print(f"Error rendering show_journey_ep_button_format: {e}")
 
 
 async def show_journey_scan_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):
@@ -641,7 +737,7 @@ async def show_journey_scan_button_format(client: Client, chat_id: int, message_
         InlineKeyboardButton("✏️ Custom Template", callback_data=f"config_j_scan_btn_tmpl_{journey_id}"),
         InlineKeyboardButton("🔄 Reset (Inherit)", callback_data=f"j_scan_btn_reset_{journey_id}")
     ])
-    buttons.append([InlineKeyboardButton("🔙 Back", callback_data=f"j_btn_format_{journey_id}")])
+    buttons.append([InlineKeyboardButton("🔙 Back", callback_data=f"j_scan_btn_menu_{journey_id}")])
 
     try:
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
@@ -649,7 +745,7 @@ async def show_journey_scan_button_format(client: Client, chat_id: int, message_
         print(f"Error rendering show_journey_scan_button_format: {e}")
 
 
-async def show_journey_season_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):
+async def show_journey_season_button_format(client: Client, chat_id: int, message_id: int, journey_id: int, back_mode: str = "manual"):
     """Show the Season Button Format submenu for a Journey."""
     journey = await database.get_journey(journey_id)
     if not journey:
@@ -678,7 +774,8 @@ async def show_journey_season_button_format(client: Client, chat_id: int, messag
         InlineKeyboardButton("✏️ Custom Template", callback_data=f"config_j_season_btn_tmpl_{journey_id}"),
         InlineKeyboardButton("🔄 Reset Default", callback_data=f"j_season_btn_reset_{journey_id}")
     ])
-    buttons.append([InlineKeyboardButton("🔙 Back", callback_data=f"j_btn_format_{journey_id}")])
+    back_cb = f"j_scan_btn_menu_{journey_id}" if back_mode == "scan" else f"j_manual_btn_menu_{journey_id}"
+    buttons.append([InlineKeyboardButton("🔙 Back", callback_data=back_cb)])
 
     try:
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
@@ -686,7 +783,7 @@ async def show_journey_season_button_format(client: Client, chat_id: int, messag
         print(f"Error rendering show_journey_season_button_format: {e}")
 
 
-async def show_journey_quality_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):
+async def show_journey_quality_button_format(client: Client, chat_id: int, message_id: int, journey_id: int, back_mode: str = "manual"):
     """Show the Quality Button Format submenu for a Journey."""
     journey = await database.get_journey(journey_id)
     if not journey:
@@ -715,7 +812,8 @@ async def show_journey_quality_button_format(client: Client, chat_id: int, messa
         InlineKeyboardButton("✏️ Custom Template", callback_data=f"config_j_quality_btn_tmpl_{journey_id}"),
         InlineKeyboardButton("🔄 Reset Default", callback_data=f"j_quality_btn_reset_{journey_id}")
     ])
-    buttons.append([InlineKeyboardButton("🔙 Back", callback_data=f"j_btn_format_{journey_id}")])
+    back_cb = f"j_scan_btn_menu_{journey_id}" if back_mode == "scan" else f"j_manual_btn_menu_{journey_id}"
+    buttons.append([InlineKeyboardButton("🔙 Back", callback_data=back_cb)])
 
     try:
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))

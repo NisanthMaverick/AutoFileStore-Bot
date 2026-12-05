@@ -524,14 +524,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"🔘 **Journey Button Template Set** (ID: {journey_id}) by {message.from_user.mention}")
         
-        from .ui_files import show_journey_button_format
+        from .ui_files import show_journey_ep_button_format
         if message_id:
             try:
-                await show_journey_button_format(client, message.chat.id, message_id, journey_id)
+                await show_journey_ep_button_format(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Button Format", callback_data=f"j_btn_format_{journey_id}")]]))
+        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Button Format", callback_data=f"j_ep_btn_format_{journey_id}")]]))
         return True
 
     # 2.13 Waiting for Journey Auto Scan / Season / Quality Button Template
