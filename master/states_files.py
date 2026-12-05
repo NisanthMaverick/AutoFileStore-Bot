@@ -295,9 +295,19 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         if text_val in ["none", "reset", "remove"]:
             await database.update_series_settings(series_id, source_channel_id="none")
             ADMIN_STATES.pop(user_id, None)
-            
+            try:
+                await message.delete()
+            except Exception:
+                pass
+
             success_text = "✅ **Source Channel configuration cleared!**"
             markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")]])
+            if message_id:
+                try:
+                    await client.edit_message_text(chat_id=message.chat.id, message_id=message_id, text=success_text, reply_markup=markup)
+                    return True
+                except Exception:
+                    pass
             await message.reply_text(success_text, reply_markup=markup)
             return True
             
@@ -327,19 +337,31 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         if not channel_id:
             return await message.reply_text("❌ Invalid input. Please forward a message from the channel, or paste the channel ID (e.g. `-100...`) or username (e.g. `@channel`).")
             
+        warning_note = ""
         try:
             member = await client.get_chat_member(channel_id, "me")
-            if member.status not in ["administrator", "owner"]:
-                await message.reply_text("⚠️ Warning: The bot is in the chat but does not seem to be an Administrator. Please promote the bot to Administrator in the channel!")
+            status_val = getattr(member.status, "value", str(member.status)).lower()
+            if status_val not in ("administrator", "owner"):
+                warning_note = "\n\n⚠️ **Warning:** The bot is in the chat but does not seem to be an Administrator. Please promote the bot to Administrator in the channel!"
         except Exception as e:
-            await message.reply_text(f"⚠️ Warning: Bot could not verify admin rights in the channel ({e}). Make sure the bot is an Administrator in the channel!")
-            
+            warning_note = f"\n\n⚠️ **Warning:** Bot could not verify admin rights in the channel ({e}). Make sure the bot is an Administrator in the channel!"
+
         await database.update_series_settings(series_id, source_channel_id=str(channel_id))
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"📢 **Series Source Channel Configured**: {channel_title} (`{channel_id}`) for Series ID {series_id} by {message.from_user.mention}")
-        
-        success_text = f"✅ **Source Channel configured successfully!**\n\n📢 **Channel:** {channel_title}\n🆔 **ID:** `{channel_id}`"
+        try:
+            await message.delete()
+        except Exception:
+            pass
+
+        success_text = f"✅ **Source Channel configured successfully!**\n\n📢 **Channel:** {channel_title}\n🆔 **ID:** `{channel_id}`{warning_note}"
         markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")]])
+        if message_id:
+            try:
+                await client.edit_message_text(chat_id=message.chat.id, message_id=message_id, text=success_text, reply_markup=markup)
+                return True
+            except Exception:
+                pass
         await message.reply_text(success_text, reply_markup=markup)
         return True
 
