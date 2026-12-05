@@ -28,6 +28,8 @@ from .notifications import (
     flush_series_update_batch,
     approve_pending_update_alert,
     get_pending_update_alert,
+    update_pending_update_alert_text,
+    build_update_approval_markup,
     discard_pending_update_alert,
 )
 from .fillings import get_fillings_help_text, MESSAGE_STYLES
@@ -1347,6 +1349,10 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             await asyncio.sleep(2)
             
         PENDING_BATCHES.pop(batch_key, None)
+
+        if imported_count > 0:
+            await record_series_file_update(client, series_id, dummy_metadata, source_chat_id=chat_id, is_scan=True)
+            await flush_series_update_batch(series_id)
         
         sec_info = await database.get_section(section_id)
         sec_name = sec_info["name"] if sec_info else f"EP ({start:02d} - {end:02d})"
@@ -2096,6 +2102,37 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             await callback.message.delete()
         except Exception:
             pass
+        return True
+
+    elif data.startswith("upd_edit_cancel_"):
+        ADMIN_STATES.pop(user_id, None)
+        await callback.answer("Cancelled.")
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        return True
+
+    elif data.startswith("upd_edit_"):
+        alert_id = data.split("_", 2)[2]
+        alert = get_pending_update_alert(alert_id)
+        if not alert:
+            return await callback.answer("⚠️ This update prompt has expired or was already handled.", show_alert=True)
+        await callback.answer("✏️ Send the updated message below.")
+        sent_edit = await client.send_message(
+            chat_id=callback.message.chat.id,
+            text=(
+                f"✏️ **Edit Update Message**\n\n"
+                f"**Current Message:**\n{alert['msg_text']}\n\n"
+                f"Send the new message text below (or `/cancel` to abort):"
+            ),
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancel", callback_data=f"upd_edit_cancel_{alert_id}")]])
+        )
+        ADMIN_STATES[user_id] = {
+            "state": "waiting_for_upd_edit_msg",
+            "message_id": callback.message.id,
+            "data": {"alert_id": alert_id, "edit_prompt_id": sent_edit.id},
+        }
         return True
 
     elif data.startswith("upd_close_"):

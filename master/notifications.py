@@ -214,15 +214,7 @@ async def flush_series_update_batch(series_id: int) -> bool:
             f"📣 **Target Channel:** `{update_channel}`\n\n"
             f"Choose **Preview Message** to inspect the exact post here in the bot, **Send Message** to post it to the channel, or **Close** to skip:"
         )
-        markup = InlineKeyboardMarkup([
-            [
-                InlineKeyboardButton("✅ Send Message", callback_data=f"upd_approve_{alert_id}"),
-                InlineKeyboardButton("👁 Preview Message", callback_data=f"upd_preview_{alert_id}"),
-            ],
-            [
-                InlineKeyboardButton("❌ Close", callback_data=f"upd_close_{alert_id}"),
-            ],
-        ])
+        markup = build_update_approval_markup(alert_id)
 
         if OWNER_ID:
             try:
@@ -265,8 +257,29 @@ async def approve_pending_update_alert(client: Client, alert_id: str) -> tuple[b
     return True, f"Sent to {alert['update_channel']}"
 
 
+def build_update_approval_markup(alert_id: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ Send Message", callback_data=f"upd_approve_{alert_id}"),
+            InlineKeyboardButton("👁 Preview Message", callback_data=f"upd_preview_{alert_id}"),
+        ],
+        [
+            InlineKeyboardButton("✏️ Edit Message", callback_data=f"upd_edit_{alert_id}"),
+            InlineKeyboardButton("❌ Close", callback_data=f"upd_close_{alert_id}"),
+        ],
+    ])
+
+
 def get_pending_update_alert(alert_id: str):
     return PENDING_APPROVAL_ALERTS.get(alert_id)
+
+
+def update_pending_update_alert_text(alert_id: str, new_text: str) -> bool:
+    alert = PENDING_APPROVAL_ALERTS.get(alert_id)
+    if not alert:
+        return False
+    alert["msg_text"] = new_text
+    return True
 
 
 def discard_pending_update_alert(alert_id: str):

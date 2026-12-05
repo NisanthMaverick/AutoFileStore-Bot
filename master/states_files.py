@@ -472,37 +472,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"📢 **Journey Update Channel Set** (ID: {journey_id}): `{feedback}` by {message.from_user.mention}")
         
-        from .ui_files import show_journey_update_tmpl_menu
+        from .ui_files import show_journey_update_alerts
         if message_id:
             try:
-                await show_journey_update_tmpl_menu(client, message.chat.id, message_id, journey_id)
+                await show_journey_update_alerts(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Update Templates", callback_data=f"j_up_tmpl_menu_{journey_id}")]]))
-        return True
-
-    # 2.11b Waiting for Journey Auto Scan Update Msg Template
-    elif state == "waiting_for_j_scan_update_template":
-        val = message.text.strip()
-        journey_id = state_data["data"]["journey_id"]
-        new_val = "" if val.lower() == "default" else val
-        await database.update_journey_settings(journey_id, scan_update_msg_template=new_val)
-        ADMIN_STATES.pop(user_id, None)
-        try:
-            await message.delete()
-        except Exception:
-            pass
-        await log_admin_action(f"🤖 **Journey Auto Scan Update Template Set** (ID: {journey_id}) by {message.from_user.mention}")
-
-        from .ui_files import show_journey_scan_update_tmpl
-        if message_id:
-            try:
-                await show_journey_scan_update_tmpl(client, message.chat.id, message_id, journey_id)
-                return True
-            except Exception:
-                pass
-        await message.reply_text("✅ Auto Scan Update Msg Template updated.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data=f"j_scan_up_tmpl_{journey_id}")]]))
+        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Update Alerts", callback_data=f"j_update_alerts_{journey_id}")]]))
         return True
 
     # 2.11 Waiting for Journey Update Message Template
@@ -552,6 +529,38 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
             except Exception:
                 pass
         await message.reply_text("✅ Auto Scan Update Msg Template updated.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data=f"j_scan_up_tmpl_{journey_id}")]]))
+        return True
+
+    # 2.11c Waiting for Edited Pending Update Alert Message
+    elif state == "waiting_for_upd_edit_msg":
+        new_text = message.text.strip()
+        if not new_text:
+            return await message.reply_text("⚠️ Message text cannot be empty. Send the new message text or `/cancel`.")
+        alert_id = state_data["data"]["alert_id"]
+        edit_prompt_id = state_data["data"].get("edit_prompt_id")
+        from .notifications import update_pending_update_alert_text
+        ok = update_pending_update_alert_text(alert_id, new_text)
+        ADMIN_STATES.pop(user_id, None)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        if edit_prompt_id:
+            try:
+                await client.delete_messages(chat_id=message.chat.id, message_ids=edit_prompt_id)
+            except Exception:
+                pass
+        if ok:
+            confirm_msg = await message.reply_text("✅ **Update message edited!** Use **Preview Message** or **Send Message** on the prompt above.")
+            async def _del_confirm(m):
+                await asyncio.sleep(5)
+                try:
+                    await m.delete()
+                except Exception:
+                    pass
+            asyncio.create_task(_del_confirm(confirm_msg))
+        else:
+            await message.reply_text("⚠️ This update prompt has expired or was already handled.")
         return True
 
     # 2.12 Waiting for Journey Button Name Template
