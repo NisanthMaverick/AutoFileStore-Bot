@@ -64,6 +64,7 @@ def format_sec_name_inline(name: str) -> str:
 
 ACTIVE_SCANS  = {}   # series_id -> True (running) / False (aborted)
 PAUSED_SCANS  = {}   # series_id -> True (paused)
+SCAN_SESSION_BATCHES = {}  # series_id -> set[batch_key] for "Ask Me Each" mode
 PENDING_BATCHES = {}
 
 async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id: int, series_id: int, library_skip: int, auto_mode: bool = False):
@@ -391,6 +392,9 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
             except Exception:
                 pass
 
+        if not auto_mode:
+            SCAN_SESSION_BATCHES[series_id] = set()
+
         for (season, start, end, quality), group_files in sorted_groups:
             group_files.sort(key=lambda m: m.id)   # ascending within batch
             batch_key = str(uuid.uuid4())[:8]
@@ -488,10 +492,11 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
                     f"📂 **Files in Batch:**\n{files_text}\n\n"
                     f"Would you like to import this batch and create the buttons/folders?"
                 )
+                SCAN_SESSION_BATCHES.setdefault(series_id, set()).add(batch_key)
                 markup = InlineKeyboardMarkup([
                     [
                         InlineKeyboardButton("✅ Import Batch", callback_data=f"scan_batch_{batch_key}"),
-                        InlineKeyboardButton("❌ Ignore", callback_data="scan_ignore")
+                        InlineKeyboardButton("❌ Ignore", callback_data=f"scan_ignore_{batch_key}")
                     ]
                 ])
                 await client.send_message(chat_id=admin_chat_id, text=prompt_text, reply_markup=markup)
@@ -1349,9 +1354,14 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             await asyncio.sleep(2)
             
         PENDING_BATCHES.pop(batch_key, None)
+        remaining_batches = SCAN_SESSION_BATCHES.get(series_id)
+        if remaining_batches is not None:
+            remaining_batches.discard(batch_key)
 
         if imported_count > 0:
             await record_series_file_update(client, series_id, dummy_metadata, source_chat_id=chat_id, is_scan=True)
+        if not remaining_batches:
+            SCAN_SESSION_BATCHES.pop(series_id, None)
             await flush_series_update_batch(series_id)
         
         sec_info = await database.get_section(section_id)
@@ -1376,7 +1386,18 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         )
         return True
 
-    elif data == "scan_ignore":
+    elif data.startswith("scan_ignore_") or data == "scan_ignore":
+        if data.startswith("scan_ignore_"):
+            batch_key = data.split("_", 2)[2]
+            b = PENDING_BATCHES.pop(batch_key, None)
+            if b:
+                b_sid = b["series_id"]
+                rem = SCAN_SESSION_BATCHES.get(b_sid)
+                if rem is not None:
+                    rem.discard(batch_key)
+                    if not rem:
+                        SCAN_SESSION_BATCHES.pop(b_sid, None)
+                        await flush_series_update_batch(b_sid)
         await callback.answer("Ignored.")
         await callback.message.delete()
         return True
