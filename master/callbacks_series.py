@@ -1811,13 +1811,20 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         return True
 
     elif data.startswith("tog_j_up_chan_"):
-        journey_id = int(data.split("_")[4])
+        parts = data.split("_")
+        journey_id = int(parts[4])
+        back_mode = parts[5] if len(parts) > 5 else ""
         j = await database.get_journey(journey_id)
         if j:
             new_val = not j.get("update_channel_enabled", True)
             await database.update_journey_settings(journey_id, update_channel_enabled=new_val)
             await callback.answer(f"Update Channel Auto-Post: {'ON ✅' if new_val else 'OFF 🔴'}")
-            await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
+            if back_mode == "manual":
+                await show_journey_manual_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
+            elif back_mode == "scan":
+                await show_journey_scan_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
+            else:
+                await show_journey_update_alerts(client, callback.message.chat.id, callback.message.id, journey_id)
         else:
             await callback.answer("Journey not found.", show_alert=True)
         return True
@@ -1920,22 +1927,29 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         return True
 
     elif data.startswith("j_up_style_"):
-        journey_id = int(data.split("_")[3])
+        parts = data.split("_")
+        journey_id = int(parts[3])
+        back_mode = parts[4] if len(parts) > 4 else "manual"
         await callback.answer()
-        await show_journey_update_style(client, callback.message.chat.id, callback.message.id, journey_id)
+        await show_journey_update_style(client, callback.message.chat.id, callback.message.id, journey_id, back_mode=back_mode)
         return True
 
     elif data.startswith("set_j_up_style_"):
-        parts = data.split("_", 5)
+        parts = data.split("_")
         journey_id = int(parts[4])
-        style_key = parts[5]
+        if len(parts) >= 7 and parts[5] in ("manual", "scan"):
+            back_mode = parts[5]
+            style_key = "_".join(parts[6:])
+        else:
+            back_mode = "manual"
+            style_key = "_".join(parts[5:])
         valid_keys = {k for k, _ in MESSAGE_STYLES}
         if style_key not in valid_keys:
             return await callback.answer("Invalid style.", show_alert=True)
         await database.update_journey_settings(journey_id, update_msg_style=style_key)
         style_label = dict(MESSAGE_STYLES).get(style_key, style_key)
         await callback.answer(f"🎨 Style set to {style_label}")
-        await show_journey_update_style(client, callback.message.chat.id, callback.message.id, journey_id)
+        await show_journey_update_style(client, callback.message.chat.id, callback.message.id, journey_id, back_mode=back_mode)
         return True
 
     elif data.startswith("j_btn_format_"):
