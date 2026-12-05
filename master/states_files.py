@@ -498,14 +498,14 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         await log_admin_action(f"💬 **Journey Update Template Set** (ID: {journey_id}) by {message.from_user.mention}")
         
-        from .ui_files import show_journey_update_tmpl_menu
+        from .ui_files import show_journey_manual_update_tmpl
         if message_id:
             try:
-                await show_journey_update_tmpl_menu(client, message.chat.id, message_id, journey_id)
+                await show_journey_manual_update_tmpl(client, message.chat.id, message_id, journey_id)
                 return True
             except Exception:
                 pass
-        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Update Templates", callback_data=f"j_up_tmpl_menu_{journey_id}")]]))
+        await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Manual Template", callback_data=f"j_manual_up_tmpl_{journey_id}")]]))
         return True
 
     # 2.11b Waiting for Journey Auto Scan Update Msg Template

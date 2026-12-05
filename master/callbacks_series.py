@@ -10,7 +10,7 @@ from .ui_files import (
     show_folder_management, show_series_browse, show_manage_series, show_filesec_actions,
     show_series_management_menu, show_series_reorder_menu,
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
-    show_journey_update_tmpl_menu, show_journey_scan_update_tmpl,
+    show_journey_update_tmpl_menu, show_journey_manual_update_tmpl, show_journey_scan_update_tmpl,
     show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
     show_journey_scan_button_menu, show_journey_ep_button_format,
@@ -1828,6 +1828,20 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         await show_journey_update_tmpl_menu(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
+    elif data.startswith("j_manual_up_tmpl_reset_"):
+        journey_id = int(data.split("_")[5])
+        default_tmpl = "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+        await database.update_journey_settings(journey_id, update_msg_template=default_tmpl)
+        await callback.answer("🔄 Reset Manual Msg Template to Default!")
+        await show_journey_manual_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_manual_up_tmpl_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_manual_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
     elif data.startswith("j_scan_up_tmpl_reset_"):
         journey_id = int(data.split("_")[5])
         await database.update_journey_settings(journey_id, scan_update_msg_template="")
@@ -2216,7 +2230,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             f"Send your new message template below.\n"
             f"To reset to default template, send `default`.\n\n"
             f"❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_up_tmpl_menu_{journey_id}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=f"j_manual_up_tmpl_{journey_id}")]])
         )
         return True
 

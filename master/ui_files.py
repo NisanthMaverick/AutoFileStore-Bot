@@ -492,31 +492,29 @@ async def show_journey_update_alerts(client: Client, chat_id: int, message_id: i
     up_enabled = journey.get("update_channel_enabled", True)
     up_chan_status = f"`{up_chan}`" if up_chan else "_Not Configured_ ❌"
     auto_post_status = "Enabled ✅" if up_enabled else "Disabled 🔴"
-    up_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
     style_key = journey.get("update_msg_style") or "normal"
     style_label = dict(MESSAGE_STYLES).get(style_key, "📝 Normal")
+    has_scan_tmpl = bool(journey.get("scan_update_msg_template"))
 
     text = (
         f"📢 **Episode Update Alerts — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• **Auto-Post on File Update:** {auto_post_status}\n"
         f"• **Update Channel ID:** {up_chan_status}\n"
         f"• **Message Style:** {style_label}\n"
-        f"• **Update Msg Template:**\n`{up_tmpl}`\n\n"
-        f"Configure auto-posting, channel, message template, or style below:"
+        f"• **Manual Msg Template:** Configured ✅\n"
+        f"• **Auto Scan Msg Template:** {'Custom ✅' if has_scan_tmpl else 'Inherits Manual 🔄'}\n\n"
+        f"Configure auto-posting, channel, message templates, or style below:"
     )
 
     toggle_label = "🔴 Disable Auto-Post" if up_enabled else "🟢 Enable Auto-Post"
     buttons = [
         [
             InlineKeyboardButton(toggle_label, callback_data=f"tog_j_up_chan_{journey_id}"),
-            InlineKeyboardButton("👁 Preview Message", callback_data=f"j_up_msg_preview_{journey_id}")
-        ],
-        [
             InlineKeyboardButton("📢 Update Channel", callback_data=f"config_j_up_chan_{journey_id}"),
-            InlineKeyboardButton("💬 Update Msg Template", callback_data=f"j_up_tmpl_menu_{journey_id}")
         ],
         [
-            InlineKeyboardButton(f"🎨 Style: {style_label}", callback_data=f"j_up_style_{journey_id}")
+            InlineKeyboardButton("💬 Update Msg Template", callback_data=f"j_up_tmpl_menu_{journey_id}"),
+            InlineKeyboardButton(f"🎨 Style: {style_label}", callback_data=f"j_up_style_{journey_id}"),
         ],
         [
             InlineKeyboardButton("🔙 Back", callback_data=f"j_settings_{journey_id}")
@@ -534,19 +532,18 @@ async def show_journey_update_tmpl_menu(client: Client, chat_id: int, message_id
     if not journey:
         return await show_journey_detail(client, chat_id, message_id, journey_id)
 
-    manual_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
-    scan_tmpl = journey.get("scan_update_msg_template") or ""
+    has_scan_tmpl = bool(journey.get("scan_update_msg_template"))
 
     text = (
         f"💬 **Update Msg Template — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
-        f"• **Manual Msg Template:**\n`{manual_tmpl}`\n\n"
-        f"• **Auto Scan Msg Template:**\n`{scan_tmpl or manual_tmpl}`{' _(Inherited)_' if not scan_tmpl else ''}\n\n"
-        f"Choose which template to configure:"
+        f"• **Manual Template:** Configured ✅\n"
+        f"• **Auto Scan Template:** {'Custom ✅' if has_scan_tmpl else 'Inherits Manual 🔄'}\n\n"
+        f"Choose which template to view, preview, or edit:"
     )
 
     buttons = [
         [
-            InlineKeyboardButton("✋ Manual Msg Template", callback_data=f"config_j_up_tmpl_{journey_id}"),
+            InlineKeyboardButton("✋ Manual", callback_data=f"j_manual_up_tmpl_{journey_id}"),
             InlineKeyboardButton("🤖 Auto Scan", callback_data=f"j_scan_up_tmpl_{journey_id}"),
         ],
         [
@@ -557,6 +554,34 @@ async def show_journey_update_tmpl_menu(client: Client, chat_id: int, message_id
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
         print(f"Error rendering show_journey_update_tmpl_menu: {e}")
+
+
+async def show_journey_manual_update_tmpl(client: Client, chat_id: int, message_id: int, journey_id: int):
+    """Show the Manual Update Msg Template submenu."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    manual_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
+
+    text = (
+        f"✋ **Manual Update Msg — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Active Template:**\n`{manual_tmpl}`\n\n"
+        f"Used for channel auto-post & manual uploads:"
+    )
+
+    buttons = [
+        [InlineKeyboardButton("👁 Preview Message", callback_data=f"j_up_msg_preview_{journey_id}")],
+        [
+            InlineKeyboardButton("✏️ Edit Template", callback_data=f"config_j_up_tmpl_{journey_id}"),
+            InlineKeyboardButton("🔄 Reset Default", callback_data=f"j_manual_up_tmpl_reset_{journey_id}"),
+        ],
+        [InlineKeyboardButton("🔙 Back", callback_data=f"j_up_tmpl_menu_{journey_id}")],
+    ]
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_manual_update_tmpl: {e}")
 
 
 async def show_journey_scan_update_tmpl(client: Client, chat_id: int, message_id: int, journey_id: int):
