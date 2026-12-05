@@ -534,6 +534,53 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
         await message.reply_text(f"✅ {feedback}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Button Format", callback_data=f"j_btn_format_{journey_id}")]]))
         return True
 
+    # 2.13 Waiting for Journey Auto Scan / Season / Quality Button Template
+    elif state in ("waiting_for_j_scan_button_template", "waiting_for_j_season_button_template", "waiting_for_j_quality_button_template"):
+        val = message.text.strip()
+        journey_id = state_data["data"]["journey_id"]
+        from .ui_files import (
+            show_journey_scan_button_format,
+            show_journey_season_button_format,
+            show_journey_quality_button_format,
+            DEFAULT_SEASON_BUTTON_TEMPLATE,
+            DEFAULT_QUALITY_BUTTON_TEMPLATE,
+        )
+
+        if state == "waiting_for_j_scan_button_template":
+            new_val = "" if val.lower() == "default" else val
+            await database.update_journey_settings(journey_id, scan_button_name_template=new_val)
+            show_fn = show_journey_scan_button_format
+            back_cb = f"j_scan_btn_format_{journey_id}"
+            label = "Auto Scan Button Template"
+        elif state == "waiting_for_j_season_button_template":
+            new_val = DEFAULT_SEASON_BUTTON_TEMPLATE if val.lower() == "default" else val
+            await database.update_journey_settings(journey_id, season_button_template=new_val)
+            show_fn = show_journey_season_button_format
+            back_cb = f"j_season_btn_format_{journey_id}"
+            label = "Season Button Template"
+        else:
+            new_val = DEFAULT_QUALITY_BUTTON_TEMPLATE if val.lower() == "default" else val
+            await database.update_journey_settings(journey_id, quality_button_template=new_val)
+            show_fn = show_journey_quality_button_format
+            back_cb = f"j_quality_btn_format_{journey_id}"
+            label = "Quality Button Template"
+
+        ADMIN_STATES.pop(user_id, None)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        await log_admin_action(f"🔘 **Journey {label} Set** (ID: {journey_id}) by {message.from_user.mention}")
+
+        if message_id:
+            try:
+                await show_fn(client, message.chat.id, message_id, journey_id)
+                return True
+            except Exception:
+                pass
+        await message.reply_text(f"✅ {label} updated.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data=back_cb)]]))
+        return True
+
     # 4. Waiting for Tree Folder Name
     elif state == "waiting_for_tree_folder_name":
         raw_text = message.text.strip()

@@ -142,28 +142,49 @@ def guess_episode_button_style(existing_sections: list) -> str:
                 return "spaces_dash"
     return "brackets_spaces"
 
-async def format_episode_button_name(series_id: int, start: int, end: int, season_num: int, quality: str) -> str:
-    """Format an episode range button name using the Journey's button_name_template (or default)."""
+async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, season_num: int = 1, quality: str = "720p"):
     series_ref = await database.get_series(series_id)
     journey = None
     if series_ref and series_ref.get("journey_id"):
         journey = await database.get_journey(series_ref["journey_id"])
-
-    btn_tmpl = (journey and journey.get("button_name_template")) or "📥 Ep ({start} - {end}) {date_small}"
     now = datetime.now()
     fill_data = {
         "series_name": series_ref["title"] if series_ref else "",
         "journey_name": journey["name"] if journey else "",
         "start": f"{start:02d}",
         "end": f"{end:02d}",
-        "episodes": f"{start:02d} - {end:02d}",
+        "episodes": f"{start:02d} - {end:02d}" if start != end else f"{start:02d}",
         "season": f"{season_num:02d}",
         "date": now.strftime("%d-%m-%Y"),
         "date_short": now.strftime("%d-%m-%y"),
         "date_small": to_small_text(now.strftime("%d-%m-%y")),
         "quality": quality,
     }
+    return journey, fill_data
+
+
+async def format_episode_button_name(series_id: int, start: int, end: int, season_num: int, quality: str, is_scan: bool = False) -> str:
+    """Format an episode range button name using the Journey's scan or episode button template."""
+    journey, fill_data = await _build_button_fill_data(series_id, start, end, season_num, quality)
+    if is_scan and journey and journey.get("scan_button_name_template"):
+        btn_tmpl = journey["scan_button_name_template"]
+    else:
+        btn_tmpl = (journey and journey.get("button_name_template")) or "📥 Ep ({start} - {end}) {date_small}"
     return format_fillings(btn_tmpl, fill_data)
+
+
+async def format_season_button_name(series_id: int, season_num: int) -> str:
+    """Format a season folder button name using the Journey's season_button_template."""
+    journey, fill_data = await _build_button_fill_data(series_id, season_num=season_num)
+    tmpl = (journey and journey.get("season_button_template")) or "Season {season}"
+    return format_fillings(tmpl, fill_data)
+
+
+async def format_quality_button_name(series_id: int, quality: str, season_num: int = 1) -> str:
+    """Format a quality folder button name using the Journey's quality_button_template."""
+    journey, fill_data = await _build_button_fill_data(series_id, season_num=season_num, quality=quality)
+    tmpl = (journey and journey.get("quality_button_template")) or "{quality} 🔰"
+    return format_fillings(tmpl, fill_data)
 
 
 section_lock = asyncio.Lock()
@@ -198,8 +219,8 @@ async def _get_or_create_section_for_file(series_id: int, metadata: dict) -> int
                 break
                 
         if has_seasons or not level_1_sections:
-            # Create Season folder: Season 01
-            season_name = f"Season {season_num:02d}"
+            # Create Season folder using Journey template
+            season_name = await format_season_button_name(series_id, season_num)
             season_folder_id = await database.create_section(
                 name=season_name,
                 series_id=series_id,
@@ -235,8 +256,8 @@ async def _get_or_create_section_for_file(series_id: int, metadata: dict) -> int
                 break
                 
         if quality_folder_id is None:
-            # Create Quality folder
-            quality_folder_name = quality if "🔰" in quality else f"{quality} 🔰"
+            # Create Quality folder using Journey template
+            quality_folder_name = await format_quality_button_name(series_id, quality, season_num)
             quality_folder_id = await database.create_section(
                 name=quality_folder_name,
                 series_id=series_id,
@@ -258,8 +279,8 @@ async def _get_or_create_section_for_file(series_id: int, metadata: dict) -> int
             if sec["sec_type"] == "files" and matches_episode_range(sec["name"], start, end):
                 return sec["id"]
                 
-        # Use Journey button_name_template if configured, or default with superscript date
-        name = await format_episode_button_name(series_id, start, end, season_num, quality)
+        # Use Journey scan/button template if configured, or default with superscript date
+        name = await format_episode_button_name(series_id, start, end, season_num, quality, is_scan=bool(metadata.get("is_scan")))
             
         return await database.create_section(
             name=name,
@@ -399,7 +420,7 @@ async def _handle_text_message_automation(client: Client, message: Message):
             break
             
     if season_folder_id is None:
-        season_name = f"Season {season_num:02d}"
+        season_name = await format_season_button_name(series_id, season_num)
         season_folder_id = await database.create_section(
             name=season_name,
             series_id=series_id,
@@ -418,7 +439,7 @@ async def _handle_text_message_automation(client: Client, message: Message):
             break
             
     if quality_folder_id is None:
-        quality_folder_name = quality if "🔰" in quality else f"{quality} 🔰"
+        quality_folder_name = await format_quality_button_name(series_id, quality, season_num)
         quality_folder_id = await database.create_section(
             name=quality_folder_name,
             series_id=series_id,

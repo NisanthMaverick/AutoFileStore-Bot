@@ -12,6 +12,9 @@ from .ui_files import (
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
     show_journey_update_style, render_update_msg_preview,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
+    show_journey_scan_button_format,
+    show_journey_season_button_format, SEASON_BUTTON_PRESETS, DEFAULT_SEASON_BUTTON_TEMPLATE,
+    show_journey_quality_button_format, QUALITY_BUTTON_PRESETS, DEFAULT_QUALITY_BUTTON_TEMPLATE,
     render_button_format_preview,
     show_manage_series_journey, show_journey_lock_settings,
     show_journey_active_series_config, show_edit_library_message_menu
@@ -396,7 +399,7 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
             }
             
             if auto_mode:
-                dummy_meta = {"season_number": season, "resolution": quality, "episode_range": f"{start:02d}-{end:02d}"}
+                dummy_meta = {"season_number": season, "resolution": quality, "episode_range": f"{start:02d}-{end:02d}", "is_scan": True}
                 section_id_auto = await get_or_create_section_for_file(series_id, dummy_meta)
                 
                 for msg in group_files:
@@ -1265,7 +1268,8 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         dummy_metadata = {
             "season_number": season,
             "resolution": quality,
-            "episode_range": f"{start:02d}-{end:02d}"
+            "episode_range": f"{start:02d}-{end:02d}",
+            "is_scan": True,
         }
         section_id = await get_or_create_section_for_file(series_id, dummy_metadata)
         
@@ -1830,6 +1834,125 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         journey_id = int(data.split("_")[3])
         await callback.answer()
         await show_journey_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_scan_btn_format_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_scan_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_season_btn_format_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_season_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith("j_quality_btn_format_"):
+        journey_id = int(data.split("_")[4])
+        await callback.answer()
+        await show_journey_quality_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith(("j_scan_btn_preview_", "j_season_btn_preview_", "j_quality_btn_preview_")):
+        parts = data.split("_")
+        kind = parts[1]
+        journey_id = int(parts[4])
+        j = await database.get_journey(journey_id)
+        if not j:
+            return await callback.answer("Journey not found.", show_alert=True)
+        if kind == "scan":
+            tmpl = j.get("scan_button_name_template") or j.get("button_name_template") or DEFAULT_BUTTON_FORMAT_TEMPLATE
+        elif kind == "season":
+            tmpl = j.get("season_button_template") or DEFAULT_SEASON_BUTTON_TEMPLATE
+        else:
+            tmpl = j.get("quality_button_template") or DEFAULT_QUALITY_BUTTON_TEMPLATE
+        preview_text = render_button_format_preview(tmpl, j["name"])
+        await callback.answer("👁 Preview sent below (auto-deletes in 5s)")
+        preview_msg = await client.send_message(
+            chat_id=callback.message.chat.id,
+            text=f"👁 **Button Preview** _(auto-deletes in 5s)_:\n`{tmpl}`",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(preview_text, callback_data="noop_btn_preview")]])
+        )
+        async def _delete_sub_preview_later(msg):
+            await asyncio.sleep(5)
+            try:
+                await msg.delete()
+            except Exception:
+                pass
+        asyncio.create_task(_delete_sub_preview_later(preview_msg))
+        return True
+
+    elif data.startswith(("j_scan_btn_preset_", "j_season_btn_preset_", "j_quality_btn_preset_")):
+        parts = data.split("_")
+        kind = parts[1]
+        journey_id = int(parts[4])
+        idx = int(parts[5])
+        if kind == "scan":
+            presets, field, show_fn = BUTTON_FORMAT_PRESETS, "scan_button_name_template", show_journey_scan_button_format
+        elif kind == "season":
+            presets, field, show_fn = SEASON_BUTTON_PRESETS, "season_button_template", show_journey_season_button_format
+        else:
+            presets, field, show_fn = QUALITY_BUTTON_PRESETS, "quality_button_template", show_journey_quality_button_format
+        if 0 <= idx < len(presets):
+            preset = presets[idx]
+            await database.update_journey_settings(journey_id, **{field: preset["template"]})
+            await callback.answer(f"✅ Selected: {preset['label']}")
+            await show_fn(client, callback.message.chat.id, callback.message.id, journey_id)
+        else:
+            await callback.answer("Invalid preset.", show_alert=True)
+        return True
+
+    elif data.startswith(("j_scan_btn_reset_", "j_season_btn_reset_", "j_quality_btn_reset_")):
+        parts = data.split("_")
+        kind = parts[1]
+        journey_id = int(parts[4])
+        if kind == "scan":
+            await database.update_journey_settings(journey_id, scan_button_name_template="")
+            await callback.answer("🔄 Reset Auto Scan Format to inherit Episode Format!")
+            await show_journey_scan_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        elif kind == "season":
+            await database.update_journey_settings(journey_id, season_button_template=DEFAULT_SEASON_BUTTON_TEMPLATE)
+            await callback.answer("🔄 Reset Season Format to Default!")
+            await show_journey_season_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        else:
+            await database.update_journey_settings(journey_id, quality_button_template=DEFAULT_QUALITY_BUTTON_TEMPLATE)
+            await callback.answer("🔄 Reset Quality Format to Default!")
+            await show_journey_quality_button_format(client, callback.message.chat.id, callback.message.id, journey_id)
+        return True
+
+    elif data.startswith(("config_j_scan_btn_tmpl_", "config_j_season_btn_tmpl_", "config_j_quality_btn_tmpl_")):
+        parts = data.split("_")
+        kind = parts[2]
+        journey_id = int(parts[5])
+        j = await database.get_journey(journey_id)
+        help_text = get_fillings_help_text()
+        if kind == "scan":
+            state_name = "waiting_for_j_scan_button_template"
+            title = "🤖 **Configure Auto Scan Button Template**"
+            current_tmpl = (j and j.get("scan_button_name_template")) or (j and j.get("button_name_template")) or DEFAULT_BUTTON_FORMAT_TEMPLATE
+            back_cb = f"j_scan_btn_format_{journey_id}"
+        elif kind == "season":
+            state_name = "waiting_for_j_season_button_template"
+            title = "📁 **Configure Season Button Template**"
+            current_tmpl = (j and j.get("season_button_template")) or DEFAULT_SEASON_BUTTON_TEMPLATE
+            back_cb = f"j_season_btn_format_{journey_id}"
+        else:
+            state_name = "waiting_for_j_quality_button_template"
+            title = "🎚 **Configure Quality Button Template**"
+            current_tmpl = (j and j.get("quality_button_template")) or DEFAULT_QUALITY_BUTTON_TEMPLATE
+            back_cb = f"j_quality_btn_format_{journey_id}"
+        await callback.answer()
+        ADMIN_STATES[user_id] = {"state": state_name, "message_id": callback.message.id, "data": {"journey_id": journey_id}}
+        await callback.message.edit_text(
+            f"{title}\n\n"
+            f"Current Template:\n`{current_tmpl}`\n\n"
+            f"{help_text}\n"
+            f"Send your new template below.\n"
+            f"To reset to default, send `default`.\n\n"
+            f"❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data=back_cb)]])
+        )
         return True
 
     elif data.startswith("j_btn_preview_"):

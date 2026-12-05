@@ -69,6 +69,9 @@ class Journey(Base):
     update_msg_template = Column(Text, default="{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}")
     update_msg_style = Column(String, default="normal")
     button_name_template = Column(String, default="📥 Ep ({start} - {end}) {date_small}")
+    scan_button_name_template = Column(String, default="")
+    season_button_template = Column(String, default="Season {season}")
+    quality_button_template = Column(String, default="{quality} 🔰")
     is_locked = Column(Boolean, default=False)
 
 class Series(Base):
@@ -327,6 +330,18 @@ def db_init():
     if "button_name_template" not in columns_journeys:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE journeys ADD COLUMN button_name_template VARCHAR DEFAULT '📥 Ep ({start} - {end}) {date_small}'"))
+            conn.commit()
+    if "scan_button_name_template" not in columns_journeys:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE journeys ADD COLUMN scan_button_name_template VARCHAR DEFAULT ''"))
+            conn.commit()
+    if "season_button_template" not in columns_journeys:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE journeys ADD COLUMN season_button_template VARCHAR DEFAULT 'Season {season}'"))
+            conn.commit()
+    if "quality_button_template" not in columns_journeys:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE journeys ADD COLUMN quality_button_template VARCHAR DEFAULT '{quality} 🔰'"))
             conn.commit()
 
 

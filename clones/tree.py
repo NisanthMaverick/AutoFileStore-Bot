@@ -237,8 +237,10 @@ async def show_user_tree(client: Client, chat_id: int, message_id: int, series_i
                         is_unlocked = False
                         
                 formatted_name = format_sec_name_btn(s['name'])
+                has_leading_emoji = bool(formatted_name.lstrip()) and not formatted_name.lstrip()[0].isascii()
                 if is_unlocked:
-                    btn = InlineKeyboardButton(f"📁 {formatted_name}", callback_data=f"cl_tree_{series_id}_{s['id']}_{library_skip}")
+                    btn_label = formatted_name if has_leading_emoji else f"📁 {formatted_name}"
+                    btn = InlineKeyboardButton(btn_label, callback_data=f"cl_tree_{series_id}_{s['id']}_{library_skip}")
                 else:
                     btn = InlineKeyboardButton(f"🔒 {formatted_name}", callback_data=f"cl_locked_sec_{series_id}_{s['id']}_{library_skip}")
             

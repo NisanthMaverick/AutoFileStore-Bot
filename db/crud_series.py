@@ -339,6 +339,9 @@ def _get_journey_sync(journey_id: int):
                 "update_msg_template": getattr(j, "update_msg_template", "") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}",
                 "update_msg_style": getattr(j, "update_msg_style", "normal") or "normal",
                 "button_name_template": getattr(j, "button_name_template", "") or "📥 Ep ({start} - {end}) {date_small}",
+                "scan_button_name_template": getattr(j, "scan_button_name_template", "") or "",
+                "season_button_template": getattr(j, "season_button_template", "") or "Season {season}",
+                "quality_button_template": getattr(j, "quality_button_template", "") or "{quality} 🔰",
                 "is_locked": getattr(j, "is_locked", False)
             }
         return None
@@ -362,6 +365,9 @@ def _list_journeys_sync():
             "update_msg_template": getattr(j, "update_msg_template", "") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}",
             "update_msg_style": getattr(j, "update_msg_style", "normal") or "normal",
             "button_name_template": getattr(j, "button_name_template", "") or "📥 Ep ({start} - {end}) {date_small}",
+            "scan_button_name_template": getattr(j, "scan_button_name_template", "") or "",
+            "season_button_template": getattr(j, "season_button_template", "") or "Season {season}",
+            "quality_button_template": getattr(j, "quality_button_template", "") or "{quality} 🔰",
             "is_locked": getattr(j, "is_locked", False)
         } for j in journeys]
 
@@ -374,7 +380,7 @@ def _delete_journey_sync(journey_id: int) -> bool:
             return True
         return False
 
-def _update_journey_settings_sync(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, update_msg_style=None, button_name_template=None, is_locked=None) -> bool:
+def _update_journey_settings_sync(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, update_msg_style=None, button_name_template=None, scan_button_name_template=None, season_button_template=None, quality_button_template=None, is_locked=None) -> bool:
     with SessionLocal() as session:
         j = session.query(Journey).filter(Journey.id == journey_id).first()
         if j:
@@ -406,6 +412,12 @@ def _update_journey_settings_sync(journey_id: int, name=None, description=None, 
                 j.update_msg_style = update_msg_style
             if button_name_template is not None:
                 j.button_name_template = button_name_template
+            if scan_button_name_template is not None:
+                j.scan_button_name_template = scan_button_name_template
+            if season_button_template is not None:
+                j.season_button_template = season_button_template
+            if quality_button_template is not None:
+                j.quality_button_template = quality_button_template
             if is_locked is not None:
                 j.is_locked = is_locked
             session.commit()
@@ -481,8 +493,8 @@ async def list_journeys():
 async def delete_journey(journey_id: int):
     return await asyncio.to_thread(_delete_journey_sync, journey_id)
 
-async def update_journey_settings(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, update_msg_style=None, button_name_template=None, is_locked=None):
-    return await asyncio.to_thread(_update_journey_settings_sync, journey_id, name, description, lock_buttons_enabled, lock_active_series_enabled, lock_old_series_enabled, lock_day_based_enabled, lock_time_window, lock_individual_enabled, db_channel_id, update_channel_id, update_channel_enabled, update_msg_template, update_msg_style, button_name_template, is_locked)
+async def update_journey_settings(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, update_msg_style=None, button_name_template=None, scan_button_name_template=None, season_button_template=None, quality_button_template=None, is_locked=None):
+    return await asyncio.to_thread(_update_journey_settings_sync, journey_id, name, description, lock_buttons_enabled, lock_active_series_enabled, lock_old_series_enabled, lock_day_based_enabled, lock_time_window, lock_individual_enabled, db_channel_id, update_channel_id, update_channel_enabled, update_msg_template, update_msg_style, button_name_template, scan_button_name_template, season_button_template, quality_button_template, is_locked)
 
 async def reset_journey_locks(journey_id: int):
     return await asyncio.to_thread(_reset_journey_locks_sync, journey_id)
