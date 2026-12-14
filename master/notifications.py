@@ -193,6 +193,12 @@ async def flush_series_update_batch(series_id: int) -> bool:
         msg_text = format_fillings(tmpl, fillings_data)
         msg_text = apply_message_style(msg_text, journey.get("update_msg_style", "normal"))
 
+        is_scan = bool(batch.get("is_scan"))
+        timer_sec = journey.get("scan_auto_post_timer", 30) if is_scan else journey.get("auto_post_timer", 30)
+        if timer_sec is None:
+            timer_sec = 30
+        timer_sec = int(timer_sec)
+
         alert_id = str(uuid.uuid4())[:8]
         PENDING_APPROVAL_ALERTS[alert_id] = {
             "chat_id": chat_id,
@@ -201,9 +207,12 @@ async def flush_series_update_batch(series_id: int) -> bool:
             "journey_name": journey["name"],
             "quality": combined_quality,
             "update_channel": update_channel,
+            "timer_sec": timer_sec,
+            "is_editing": False,
         }
 
         ep_label = episodes_str or "Latest"
+        timer_line = f"⏱ **Auto-Post Timer:** `{timer_sec}s` _(auto-posts if not handled)_\n" if timer_sec > 0 else ""
         prompt_text = (
             f"📢 **Series Update Ready to Post**\n━━━━━━━━━━━━━━━━━━━━\n\n"
             f"🎬 **Series:** {series['title']}\n"
@@ -211,14 +220,19 @@ async def flush_series_update_batch(series_id: int) -> bool:
             f"🎞 **Episodes:** `{ep_label}`\n"
             f"🎚 **Qualities:** `{combined_quality}`\n"
             f"📦 **Files Uploaded:** `{batch['file_count']}`\n"
-            f"📣 **Target Channel:** `{update_channel}`\n\n"
+            f"📣 **Target Channel:** `{update_channel}`\n"
+            f"{timer_line}\n"
             f"Choose **Preview Message** to inspect the exact post here in the bot, **Send Message** to post it to the channel, or **Close** to skip:"
         )
         markup = build_update_approval_markup(alert_id)
 
         if OWNER_ID:
             try:
-                await client.send_message(chat_id=OWNER_ID, text=prompt_text, reply_markup=markup)
+                sent_msg = await client.send_message(chat_id=OWNER_ID, text=prompt_text, reply_markup=markup)
+                if timer_sec > 0 and alert_id in PENDING_APPROVAL_ALERTS:
+                    PENDING_APPROVAL_ALERTS[alert_id]["owner_chat_id"] = OWNER_ID
+                    PENDING_APPROVAL_ALERTS[alert_id]["owner_msg_id"] = sent_msg.id
+                    asyncio.create_task(_auto_post_after_delay(client, alert_id, timer_sec))
                 return True
             except Exception as err:
                 print(f"Failed to send update approval prompt to OWNER_ID {OWNER_ID}: {err}")
@@ -282,5 +296,46 @@ def update_pending_update_alert_text(alert_id: str, new_text: str) -> bool:
     return True
 
 
+def set_pending_update_alert_editing(alert_id: str, is_editing: bool):
+    alert = PENDING_APPROVAL_ALERTS.get(alert_id)
+    if alert:
+        alert["is_editing"] = is_editing
+
+
 def discard_pending_update_alert(alert_id: str):
     return PENDING_APPROVAL_ALERTS.pop(alert_id, None)
+
+
+async def _auto_post_after_delay(client: Client, alert_id: str, delay_seconds: int):
+    """Automatically post a pending update alert if the admin does not handle it within delay_seconds."""
+    try:
+        await asyncio.sleep(delay_seconds)
+        alert = PENDING_APPROVAL_ALERTS.get(alert_id)
+        if not alert:
+            return
+        while alert and alert.get("is_editing"):
+            await asyncio.sleep(2)
+            alert = PENDING_APPROVAL_ALERTS.get(alert_id)
+        if not alert:
+            return
+        owner_chat_id = alert.get("owner_chat_id")
+        owner_msg_id = alert.get("owner_msg_id")
+        ok, info = await approve_pending_update_alert(client, alert_id)
+        if owner_chat_id and owner_msg_id:
+            try:
+                if ok:
+                    await client.edit_message_text(
+                        chat_id=owner_chat_id,
+                        message_id=owner_msg_id,
+                        text=f"⏱ **Auto-Posted after {delay_seconds}s!**\n\nTarget: `{info}`"
+                    )
+                else:
+                    await client.edit_message_text(
+                        chat_id=owner_chat_id,
+                        message_id=owner_msg_id,
+                        text=f"❌ **Auto-Post Failed after {delay_seconds}s**\n\n{info}"
+                    )
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"Error in _auto_post_after_delay for {alert_id}: {e}")

@@ -108,6 +108,7 @@ def _get_series_sync(series_id: int):
                 "journey_id": s.journey_id,
                 "is_locked": s.is_locked,
                 "source_channel_id": s.source_channel_id,
+                "auto_detect_enabled": getattr(s, "auto_detect_enabled", True) if getattr(s, "auto_detect_enabled", None) is not None else True,
                 "created_at": s.created_at
             }
         return None
@@ -130,6 +131,7 @@ def _list_series_sync(journey_id: int = None):
             "journey_id": s.journey_id,
             "is_locked": s.is_locked,
             "source_channel_id": s.source_channel_id,
+            "auto_detect_enabled": getattr(s, "auto_detect_enabled", True) if getattr(s, "auto_detect_enabled", None) is not None else True,
             "created_at": s.created_at
         } for s in series_list]
 
@@ -266,7 +268,7 @@ def _clear_section_files_sync(section_id: int):
         session.query(FileRecord).filter(FileRecord.section_id == section_id).delete()
         session.commit()
 
-def _update_series_settings_sync(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None) -> bool:
+def _update_series_settings_sync(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None, auto_detect_enabled=None) -> bool:
     with SessionLocal() as session:
         s = session.query(Series).filter(Series.id == series_id).first()
         if s:
@@ -290,6 +292,8 @@ def _update_series_settings_sync(series_id: int, custom_msg=None, buttons_per_ro
                 s.is_locked = is_locked
             if source_channel_id is not None:
                 s.source_channel_id = None if source_channel_id == "none" else source_channel_id
+            if auto_detect_enabled is not None:
+                s.auto_detect_enabled = auto_detect_enabled
             session.commit()
             return True
         return False
@@ -339,6 +343,8 @@ def _get_journey_sync(journey_id: int):
                 "update_msg_template": getattr(j, "update_msg_template", "") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}",
                 "scan_update_msg_template": getattr(j, "scan_update_msg_template", "") or "",
                 "update_msg_style": getattr(j, "update_msg_style", "normal") or "normal",
+                "auto_post_timer": getattr(j, "auto_post_timer", 30) if getattr(j, "auto_post_timer", None) is not None else 30,
+                "scan_auto_post_timer": getattr(j, "scan_auto_post_timer", 30) if getattr(j, "scan_auto_post_timer", None) is not None else 30,
                 "button_name_template": getattr(j, "button_name_template", "") or "📥 Ep ({start} - {end}) {date_small}",
                 "scan_button_name_template": getattr(j, "scan_button_name_template", "") or "",
                 "season_button_template": getattr(j, "season_button_template", "") or "Season {season}",
@@ -366,6 +372,8 @@ def _list_journeys_sync():
             "update_msg_template": getattr(j, "update_msg_template", "") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}",
             "scan_update_msg_template": getattr(j, "scan_update_msg_template", "") or "",
             "update_msg_style": getattr(j, "update_msg_style", "normal") or "normal",
+            "auto_post_timer": getattr(j, "auto_post_timer", 30) if getattr(j, "auto_post_timer", None) is not None else 30,
+            "scan_auto_post_timer": getattr(j, "scan_auto_post_timer", 30) if getattr(j, "scan_auto_post_timer", None) is not None else 30,
             "button_name_template": getattr(j, "button_name_template", "") or "📥 Ep ({start} - {end}) {date_small}",
             "scan_button_name_template": getattr(j, "scan_button_name_template", "") or "",
             "season_button_template": getattr(j, "season_button_template", "") or "Season {season}",
@@ -382,7 +390,7 @@ def _delete_journey_sync(journey_id: int) -> bool:
             return True
         return False
 
-def _update_journey_settings_sync(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, scan_update_msg_template=None, update_msg_style=None, button_name_template=None, scan_button_name_template=None, season_button_template=None, quality_button_template=None, is_locked=None) -> bool:
+def _update_journey_settings_sync(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, scan_update_msg_template=None, update_msg_style=None, auto_post_timer=None, scan_auto_post_timer=None, button_name_template=None, scan_button_name_template=None, season_button_template=None, quality_button_template=None, is_locked=None) -> bool:
     with SessionLocal() as session:
         j = session.query(Journey).filter(Journey.id == journey_id).first()
         if j:
@@ -414,6 +422,10 @@ def _update_journey_settings_sync(journey_id: int, name=None, description=None, 
                 j.scan_update_msg_template = scan_update_msg_template
             if update_msg_style is not None:
                 j.update_msg_style = update_msg_style
+            if auto_post_timer is not None:
+                j.auto_post_timer = auto_post_timer
+            if scan_auto_post_timer is not None:
+                j.scan_auto_post_timer = scan_auto_post_timer
             if button_name_template is not None:
                 j.button_name_template = button_name_template
             if scan_button_name_template is not None:
@@ -479,8 +491,8 @@ async def update_section(section_id: int, name: str) -> bool:
 async def clear_section_files(section_id: int):
     await asyncio.to_thread(_clear_section_files_sync, section_id)
 
-async def update_series_settings(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None):
-    return await asyncio.to_thread(_update_series_settings_sync, series_id, custom_msg, buttons_per_row, title, description, display_order, custom_pic, is_active, journey_id, is_locked, source_channel_id)
+async def update_series_settings(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None, auto_detect_enabled=None):
+    return await asyncio.to_thread(_update_series_settings_sync, series_id, custom_msg, buttons_per_row, title, description, display_order, custom_pic, is_active, journey_id, is_locked, source_channel_id, auto_detect_enabled)
 
 async def update_section_settings(section_id: int, custom_msg=None, buttons_per_row=None, custom_pic=None, is_locked=None):
     return await asyncio.to_thread(_update_section_settings_sync, section_id, custom_msg, buttons_per_row, custom_pic, is_locked)
@@ -497,8 +509,8 @@ async def list_journeys():
 async def delete_journey(journey_id: int):
     return await asyncio.to_thread(_delete_journey_sync, journey_id)
 
-async def update_journey_settings(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, scan_update_msg_template=None, update_msg_style=None, button_name_template=None, scan_button_name_template=None, season_button_template=None, quality_button_template=None, is_locked=None):
-    return await asyncio.to_thread(_update_journey_settings_sync, journey_id, name, description, lock_buttons_enabled, lock_active_series_enabled, lock_old_series_enabled, lock_day_based_enabled, lock_time_window, lock_individual_enabled, db_channel_id, update_channel_id, update_channel_enabled, update_msg_template, scan_update_msg_template, update_msg_style, button_name_template, scan_button_name_template, season_button_template, quality_button_template, is_locked)
+async def update_journey_settings(journey_id: int, name=None, description=None, lock_buttons_enabled=None, lock_active_series_enabled=None, lock_old_series_enabled=None, lock_day_based_enabled=None, lock_time_window=None, lock_individual_enabled=None, db_channel_id=None, update_channel_id=None, update_channel_enabled=None, update_msg_template=None, scan_update_msg_template=None, update_msg_style=None, auto_post_timer=None, scan_auto_post_timer=None, button_name_template=None, scan_button_name_template=None, season_button_template=None, quality_button_template=None, is_locked=None):
+    return await asyncio.to_thread(_update_journey_settings_sync, journey_id, name, description, lock_buttons_enabled, lock_active_series_enabled, lock_old_series_enabled, lock_day_based_enabled, lock_time_window, lock_individual_enabled, db_channel_id, update_channel_id, update_channel_enabled, update_msg_template, scan_update_msg_template, update_msg_style, auto_post_timer, scan_auto_post_timer, button_name_template, scan_button_name_template, season_button_template, quality_button_template, is_locked)
 
 async def reset_journey_locks(journey_id: int):
     return await asyncio.to_thread(_reset_journey_locks_sync, journey_id)
@@ -565,6 +577,7 @@ def _get_series_by_channel_sync(channel_id: str):
                 "journey_id": s.journey_id,
                 "is_locked": s.is_locked,
                 "source_channel_id": s.source_channel_id,
+                "auto_detect_enabled": getattr(s, "auto_detect_enabled", True) if getattr(s, "auto_detect_enabled", None) is not None else True,
                 "created_at": s.created_at
             }
         return None

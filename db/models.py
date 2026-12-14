@@ -69,6 +69,8 @@ class Journey(Base):
     update_msg_template = Column(Text, default="{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}")
     scan_update_msg_template = Column(Text, default="")
     update_msg_style = Column(String, default="normal")
+    auto_post_timer = Column(Integer, default=30)
+    scan_auto_post_timer = Column(Integer, default=30)
     button_name_template = Column(String, default="📥 Ep ({start} - {end}) {date_small}")
     scan_button_name_template = Column(String, default="")
     season_button_template = Column(String, default="Season {season}")
@@ -88,6 +90,7 @@ class Series(Base):
     journey_id = Column(Integer, ForeignKey("journeys.id", ondelete="CASCADE"), nullable=True)
     is_locked = Column(Boolean, default=False)
     source_channel_id = Column(String, nullable=True)
+    auto_detect_enabled = Column(Boolean, default=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class SeriesSection(Base):
@@ -332,6 +335,14 @@ def db_init():
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE journeys ADD COLUMN update_msg_style VARCHAR DEFAULT 'normal'"))
             conn.commit()
+    if "auto_post_timer" not in columns_journeys:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE journeys ADD COLUMN auto_post_timer INTEGER DEFAULT 30"))
+            conn.commit()
+    if "scan_auto_post_timer" not in columns_journeys:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE journeys ADD COLUMN scan_auto_post_timer INTEGER DEFAULT 30"))
+            conn.commit()
     if "button_name_template" not in columns_journeys:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE journeys ADD COLUMN button_name_template VARCHAR DEFAULT '📥 Ep ({start} - {end}) {date_small}'"))
@@ -388,6 +399,10 @@ def db_init():
     if "source_channel_id" not in columns_ser:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE series ADD COLUMN source_channel_id VARCHAR DEFAULT NULL"))
+            conn.commit()
+    if "auto_detect_enabled" not in columns_ser:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE series ADD COLUMN auto_detect_enabled BOOLEAN DEFAULT TRUE"))
             conn.commit()
 
     # series_sections is_locked column check

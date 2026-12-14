@@ -134,12 +134,15 @@ async def show_folder_management(client: Client, chat_id: int, message_id: int, 
     if is_root:
         src_chan = series.get("source_channel_id")
         src_chan_status = f"`{src_chan}`" if src_chan else "_None configured_"
+        auto_detect_val = series.get("auto_detect_enabled", True)
+        auto_detect_str = "Enabled ✅" if auto_detect_val else "Disabled 🔴"
         text = (
             f"⚙️ **{type_str} Settings: {name}**\n\n"
             f"💬 **Custom Message:**\n`{custom_msg_status}`\n\n"
             f"🔢 **Buttons per Row:** `{buttons_per_row}`\n\n"
             f"🔒 **Individual Lock:** `{locked_status_str}`\n\n"
-            f"📢 **Source Channel:** {src_chan_status}\n\n"
+            f"📢 **Source Channel:** {src_chan_status}\n"
+            f"🤖 **Auto File Detection:** `{auto_detect_str}`\n\n"
             "Configure folder settings or perform administrative actions below:"
         )
     else:
@@ -535,11 +538,16 @@ async def show_journey_manual_update_tmpl(client: Client, chat_id: int, message_
     toggle_label = "🔴 Disable Auto-Post" if up_enabled else "🟢 Enable Auto-Post"
     style_key = journey.get("update_msg_style") or "normal"
     style_label = dict(MESSAGE_STYLES).get(style_key, "📝 Normal")
+    timer_sec = journey.get("auto_post_timer", 30)
+    if timer_sec is None:
+        timer_sec = 30
+    timer_label = f"{timer_sec}s" if timer_sec > 0 else "Off (Manual Only)"
     manual_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
 
     text = (
         f"✋ **Manual Update Msg — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• **Auto-Post:** {auto_post_status}\n"
+        f"• **Auto-Post Timer:** `{timer_label}`\n"
         f"• **Style:** {style_label}\n"
         f"• **Active Template:**\n`{manual_tmpl}`"
     )
@@ -551,6 +559,7 @@ async def show_journey_manual_update_tmpl(client: Client, chat_id: int, message_
         ],
         [
             InlineKeyboardButton(f"🎨 Style: {style_label}", callback_data=f"j_up_style_{journey_id}_manual"),
+            InlineKeyboardButton(f"⏱ Timer: {timer_sec}s" if timer_sec > 0 else "⏱ Timer: Off", callback_data=f"j_up_timer_{journey_id}_manual"),
         ],
         [
             InlineKeyboardButton("✏️ Edit Template", callback_data=f"config_j_up_tmpl_{journey_id}"),
@@ -575,12 +584,17 @@ async def show_journey_scan_update_tmpl(client: Client, chat_id: int, message_id
     toggle_label = "🔴 Disable Auto-Post" if up_enabled else "🟢 Enable Auto-Post"
     style_key = journey.get("update_msg_style") or "normal"
     style_label = dict(MESSAGE_STYLES).get(style_key, "📝 Normal")
+    timer_sec = journey.get("scan_auto_post_timer", 30)
+    if timer_sec is None:
+        timer_sec = 30
+    timer_label = f"{timer_sec}s" if timer_sec > 0 else "Off (Manual Only)"
     manual_tmpl = journey.get("update_msg_template") or "{series_name} latest episode ({date}) updated ✅\n\nBot : @{bot_username}"
     scan_tmpl = journey.get("scan_update_msg_template") or ""
 
     text = (
         f"🤖 **Auto Scan Update Msg — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• **Auto-Post:** {auto_post_status}\n"
+        f"• **Auto-Post Timer:** `{timer_label}`\n"
         f"• **Style:** {style_label}\n"
         f"• **Active Template:**\n`{scan_tmpl or manual_tmpl}`{' _(Inherited from Manual)_' if not scan_tmpl else ''}"
     )
@@ -592,6 +606,7 @@ async def show_journey_scan_update_tmpl(client: Client, chat_id: int, message_id
         ],
         [
             InlineKeyboardButton(f"🎨 Style: {style_label}", callback_data=f"j_up_style_{journey_id}_scan"),
+            InlineKeyboardButton(f"⏱ Timer: {timer_sec}s" if timer_sec > 0 else "⏱ Timer: Off", callback_data=f"j_up_timer_{journey_id}_scan"),
         ],
         [
             InlineKeyboardButton("✏️ Edit Template", callback_data=f"config_j_scan_up_tmpl_{journey_id}"),
@@ -639,6 +654,103 @@ async def show_journey_update_style(client: Client, chat_id: int, message_id: in
         await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
         print(f"Error rendering show_journey_update_style: {e}")
+
+
+async def show_journey_auto_post_timer(client: Client, chat_id: int, message_id: int, journey_id: int, back_mode: str = "manual"):
+    """Show Auto-Post Timer configuration for Manual or Auto Scan update messages."""
+    journey = await database.get_journey(journey_id)
+    if not journey:
+        return await show_journey_detail(client, chat_id, message_id, journey_id)
+
+    is_scan = (back_mode == "scan")
+    timer_key = "scan_auto_post_timer" if is_scan else "auto_post_timer"
+    current_timer = journey.get(timer_key, 30)
+    if current_timer is None:
+        current_timer = 30
+
+    mode_title = "🤖 Auto Scan" if is_scan else "✋ Manual"
+    timer_display = f"`{current_timer}s`" if current_timer > 0 else "`Off (Wait for Admin)`"
+
+    text = (
+        f"⏱ **Auto-Post Timer ({mode_title}) — {journey['name']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Current Timer:** {timer_display}\n\n"
+        f"When **Auto-Post** is enabled and the Admin does not click **Send Message** within this time, "
+        f"the update message will be **automatically posted** to the Update Channel.\n\n"
+        f"_(Default: 30 seconds)_"
+    )
+
+    presets = [10, 15, 30, 45, 60, 120]
+    row1 = []
+    row2 = []
+    for i, sec in enumerate(presets):
+        prefix = "✅ " if sec == current_timer else ""
+        label = f"{prefix}{sec}s" + (" (Default)" if sec == 30 and sec != current_timer else "")
+        btn = InlineKeyboardButton(label, callback_data=f"set_j_up_timer_{journey_id}_{back_mode}_{sec}")
+        if i < 3:
+            row1.append(btn)
+        else:
+            row2.append(btn)
+
+    back_cb = f"j_scan_up_tmpl_{journey_id}" if is_scan else f"j_manual_up_tmpl_{journey_id}"
+    off_prefix = "✅ " if current_timer == 0 else ""
+    buttons = [
+        row1,
+        row2,
+        [
+            InlineKeyboardButton("✏️ Custom Seconds", callback_data=f"custom_j_up_timer_{journey_id}_{back_mode}"),
+            InlineKeyboardButton(f"{off_prefix}🔕 Disable (0s)", callback_data=f"set_j_up_timer_{journey_id}_{back_mode}_0"),
+        ],
+        [
+            InlineKeyboardButton("🔙 Back", callback_data=back_cb)
+        ]
+    ]
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_journey_auto_post_timer: {e}")
+
+
+async def show_series_channel_config(client: Client, chat_id: int, message_id: int, series_id: int, library_skip: int = 0):
+    """Show Channel Config menu for a Series: Auto File Detection toggle + Source Channel ID setup."""
+    series = await database.get_series(series_id)
+    if not series:
+        return
+
+    src_chan = series.get("source_channel_id")
+    src_chan_status = f"`{src_chan}`" if src_chan else "_None configured_"
+    auto_detect = series.get("auto_detect_enabled", True)
+    auto_detect_status = "Enabled ✅" if auto_detect else "Disabled 🔴"
+    toggle_label = "🔴 Disable Auto File Detection" if auto_detect else "🟢 Enable Auto File Detection"
+
+    text = (
+        f"📢 **Channel Config — {series['title']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Source Channel ID:** {src_chan_status}\n"
+        f"• **Auto File Detection:** {auto_detect_status}\n\n"
+        f"When **Auto File Detection** is enabled, the bot actively listens to the Source Channel "
+        f"for new files/posts, automatically creates buttons, and sends the update message.\n"
+        f"Disable it when a season ends to save resources without removing the Channel ID."
+    )
+
+    buttons = [
+        [
+            InlineKeyboardButton(toggle_label, callback_data=f"toggle_series_autodetect_{series_id}_{library_skip}")
+        ],
+        [
+            InlineKeyboardButton("📡 Configure Channel ID", callback_data=f"set_series_channel_id_{series_id}_{library_skip}")
+        ],
+        [
+            InlineKeyboardButton("🔙 Back to Series Settings", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")
+        ]
+    ]
+
+    try:
+        if message_id:
+            await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+        else:
+            await client.send_message(chat_id=chat_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_series_channel_config: {e}")
 
 
 async def show_journey_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):

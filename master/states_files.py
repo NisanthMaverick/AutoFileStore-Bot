@@ -301,7 +301,7 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
                 pass
 
             success_text = "✅ **Source Channel configuration cleared!**"
-            markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")]])
+            markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Channel Config", callback_data=f"config_series_channel_{series_id}_{library_skip}")]])
             if message_id:
                 try:
                     await client.edit_message_text(chat_id=message.chat.id, message_id=message_id, text=success_text, reply_markup=markup)
@@ -355,7 +355,7 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
             pass
 
         success_text = f"✅ **Source Channel configured successfully!**\n\n📢 **Channel:** {channel_title}\n🆔 **ID:** `{channel_id}`{warning_note}"
-        markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Settings", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")]])
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Channel Config", callback_data=f"config_series_channel_{series_id}_{library_skip}")]])
         if message_id:
             try:
                 await client.edit_message_text(chat_id=message.chat.id, message_id=message_id, text=success_text, reply_markup=markup)
@@ -538,8 +538,9 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
             return await message.reply_text("⚠️ Message text cannot be empty. Send the new message text or `/cancel`.")
         alert_id = state_data["data"]["alert_id"]
         edit_prompt_id = state_data["data"].get("edit_prompt_id")
-        from .notifications import update_pending_update_alert_text
+        from .notifications import update_pending_update_alert_text, set_pending_update_alert_editing
         ok = update_pending_update_alert_text(alert_id, new_text)
+        set_pending_update_alert_editing(alert_id, False)
         ADMIN_STATES.pop(user_id, None)
         try:
             await message.delete()
@@ -561,6 +562,39 @@ async def handle_files_states(client: Client, message: Message, state: str, stat
             asyncio.create_task(_del_confirm(confirm_msg))
         else:
             await message.reply_text("⚠️ This update prompt has expired or was already handled.")
+        return True
+
+    # 2.11d Waiting for Custom Auto-Post Timer (seconds)
+    elif state == "waiting_for_auto_post_timer":
+        val = (message.text or "").strip()
+        if not val.isdigit():
+            return await message.reply_text("❌ Please send a valid whole number in seconds (e.g., `30`, `60`, or `0` to disable), or `/cancel`.")
+        seconds = int(val)
+        if seconds < 0 or seconds > 86400:
+            return await message.reply_text("❌ Please enter a value between `0` and `86400` seconds (24 hours).")
+        journey_id = state_data["data"]["journey_id"]
+        back_mode = state_data["data"].get("back_mode", "manual")
+        if back_mode == "scan":
+            await database.update_journey_settings(journey_id, scan_auto_post_timer=seconds)
+        else:
+            await database.update_journey_settings(journey_id, auto_post_timer=seconds)
+        ADMIN_STATES.pop(user_id, None)
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        from .ui_files import show_journey_auto_post_timer
+        if message_id:
+            try:
+                await show_journey_auto_post_timer(client, message.chat.id, message_id, journey_id, back_mode=back_mode)
+                return True
+            except Exception:
+                pass
+        label = f"{seconds}s" if seconds > 0 else "Disabled (0s)"
+        await message.reply_text(
+            f"✅ **Auto-Post Timer updated to `{label}`!**",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back", callback_data=f"j_up_timer_{journey_id}_{back_mode}")]])
+        )
         return True
 
     # 2.12 Waiting for Journey Button Name Template

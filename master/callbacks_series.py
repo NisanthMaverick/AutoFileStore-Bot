@@ -11,7 +11,8 @@ from .ui_files import (
     show_series_management_menu, show_series_reorder_menu,
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
     show_journey_manual_update_tmpl, show_journey_scan_update_tmpl,
-    show_journey_update_style, render_update_msg_preview,
+    show_journey_update_style, show_journey_auto_post_timer, render_update_msg_preview,
+    show_series_channel_config,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
     show_journey_scan_button_menu, show_journey_ep_button_format,
     show_journey_scan_button_format,
@@ -31,6 +32,7 @@ from .notifications import (
     update_pending_update_alert_text,
     build_update_approval_markup,
     discard_pending_update_alert,
+    set_pending_update_alert_editing,
 )
 from .fillings import get_fillings_help_text, MESSAGE_STYLES
 
@@ -917,6 +919,27 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         series_id = int(parts[3])
         library_skip = int(parts[4]) if len(parts) > 4 else 0
         await callback.answer()
+        await show_series_channel_config(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
+        return True
+
+    elif data.startswith("toggle_series_autodetect_"):
+        parts = data.split("_")
+        series_id = int(parts[3])
+        library_skip = int(parts[4]) if len(parts) > 4 else 0
+        series = await database.get_series(series_id)
+        if not series:
+            return await callback.answer("Series not found.", show_alert=True)
+        new_val = not series.get("auto_detect_enabled", True)
+        await database.update_series_settings(series_id, auto_detect_enabled=new_val)
+        await callback.answer(f"Auto File Detection: {'Enabled ✅' if new_val else 'Disabled 🔴'}")
+        await show_series_channel_config(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
+        return True
+
+    elif data.startswith("set_series_channel_id_"):
+        parts = data.split("_")
+        series_id = int(parts[4])
+        library_skip = int(parts[5]) if len(parts) > 5 else 0
+        await callback.answer()
         ADMIN_STATES[user_id] = {
             "state": "waiting_for_series_channel",
             "message_id": callback.message.id,
@@ -924,12 +947,13 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         }
         await callback.message.edit_text(
             "📢 **Configure Series Source Channel**\n\n"
-            "Please **forward any message** from the target Telegram channel here.\n"
+            "Please **forward any message** from the target Telegram channel here "
+            "(or paste the Channel ID like `-100...` or `@username`).\n"
             "The bot will extract the channel ID and name to configure it as the automatic source for this series.\n\n"
             "Make sure the Main Bot is added as an **Administrator** in that channel!\n\n"
             "Type `none` or `reset` to remove the source channel.\n\n"
             "❌ Send `/cancel` to abort.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")]])
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"config_series_channel_{series_id}_{library_skip}")]])
         )
         return True
 
@@ -1863,6 +1887,48 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         await show_journey_scan_update_tmpl(client, callback.message.chat.id, callback.message.id, journey_id)
         return True
 
+    elif data.startswith("j_up_timer_"):
+        parts = data.split("_")
+        journey_id = int(parts[3])
+        back_mode = parts[4] if len(parts) > 4 else "manual"
+        await callback.answer()
+        await show_journey_auto_post_timer(client, callback.message.chat.id, callback.message.id, journey_id, back_mode=back_mode)
+        return True
+
+    elif data.startswith("set_j_up_timer_"):
+        parts = data.split("_")
+        journey_id = int(parts[4])
+        back_mode = parts[5]
+        seconds = int(parts[6])
+        if back_mode == "scan":
+            await database.update_journey_settings(journey_id, scan_auto_post_timer=seconds)
+        else:
+            await database.update_journey_settings(journey_id, auto_post_timer=seconds)
+        label = f"{seconds}s" if seconds > 0 else "Disabled (0s)"
+        await callback.answer(f"⏱ Auto-Post Timer set to {label}!")
+        await show_journey_auto_post_timer(client, callback.message.chat.id, callback.message.id, journey_id, back_mode=back_mode)
+        return True
+
+    elif data.startswith("custom_j_up_timer_"):
+        parts = data.split("_")
+        journey_id = int(parts[4])
+        back_mode = parts[5] if len(parts) > 5 else "manual"
+        await callback.answer()
+        ADMIN_STATES[user_id] = {
+            "state": "waiting_for_auto_post_timer",
+            "message_id": callback.message.id,
+            "data": {"journey_id": journey_id, "back_mode": back_mode}
+        }
+        mode_title = "Auto Scan" if back_mode == "scan" else "Manual"
+        await callback.message.edit_text(
+            f"⏱ **Set Custom Auto-Post Timer ({mode_title})**\n\n"
+            f"Send the timer duration in **seconds** (e.g., `15`, `30`, `60`, `120`).\n"
+            f"Send `0` to disable the auto-post timer (wait for admin approval only).\n\n"
+            f"❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"j_up_timer_{journey_id}_{back_mode}")]])
+        )
+        return True
+
     elif data.startswith("j_scan_up_msg_preview_"):
         journey_id = int(data.split("_")[5])
         j = await database.get_journey(journey_id)
@@ -2155,6 +2221,8 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         return True
 
     elif data.startswith("upd_edit_cancel_"):
+        alert_id = data.split("_", 3)[3]
+        set_pending_update_alert_editing(alert_id, False)
         ADMIN_STATES.pop(user_id, None)
         await callback.answer("Cancelled.")
         try:
@@ -2169,6 +2237,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         if not alert:
             return await callback.answer("⚠️ This update prompt has expired or was already handled.", show_alert=True)
         await callback.answer("✏️ Send the updated message below.")
+        set_pending_update_alert_editing(alert_id, True)
         sent_edit = await client.send_message(
             chat_id=callback.message.chat.id,
             text=(

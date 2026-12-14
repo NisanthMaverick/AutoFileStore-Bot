@@ -372,6 +372,8 @@ async def _handle_text_message_automation(client: Client, message: Message):
         
     if not series_obj:
         return
+    if not series_obj.get("auto_detect_enabled", True):
+        return
         
     series_id = series_obj["id"]
     series_name = series_obj["title"]
@@ -492,6 +494,8 @@ async def handle_new_file_automation(client: Client, message: Message):
     series_name = None
     
     if series_obj:
+        if not series_obj.get("auto_detect_enabled", True):
+            return
         series_id = series_obj["id"]
         series_name = series_obj["title"]
     else:
@@ -642,6 +646,8 @@ async def handle_sticker_automation(client: Client, message: Message):
         series_obj = await database.get_series_by_channel(chat_username)
 
     if series_obj:
+        if not series_obj.get("auto_detect_enabled", True):
+            return
         series_id = series_obj["id"]
         # Wait for any in-flight file import queue for this series to finish
         queue_task = QUEUE_LOCKS.get(series_id)
