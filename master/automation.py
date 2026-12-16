@@ -120,6 +120,11 @@ def matches_episode_range(section_name: str, start: int, end: int) -> bool:
 def find_matching_range_section(sections: list, ep_num: int) -> int:
     for sec in sections:
         if sec["sec_type"] == "files":
+            m = re.search(r'(?:ep|episode)?\s*\(?\s*(\d+)\s*[-–]\s*(\d+)\s*\)?', sec["name"], re.IGNORECASE)
+            if m:
+                start, end = int(m.group(1)), int(m.group(2))
+                if start <= ep_num <= end:
+                    return sec["id"]
             digits = [int(d) for d in re.findall(r'\d+', sec["name"])]
             if len(digits) >= 2:
                 start = digits[0]
@@ -410,6 +415,7 @@ async def _handle_text_message_automation(client: Client, message: Message):
             
     print(f"Text configuration matched: Series: {series_name}, Season: {season_num}, Range: EP ({start}-{end}), Quality: {quality}")
     record_series_text_context(series_id, start, end, season_num=season_num, source_chat_id=message.chat.id)
+    ACTIVE_TEXT_CONTEXT.setdefault(series_id, []).append((season_num, quality, start, end))
     
     # 3. Create Season, Quality, and Episode buttons/folders in DB
     
@@ -477,6 +483,8 @@ async def _handle_text_message_automation(client: Client, message: Message):
 
 IMPORT_QUEUES = {}
 QUEUE_LOCKS = {}
+INFLIGHT_FILE_HANDLERS = {}  # chat_id -> set[asyncio.Task]
+ACTIVE_TEXT_CONTEXT = {}     # series_id -> list[(season_num, quality, start, end)]
 
 async def handle_new_file_automation(client: Client, message: Message):
     media = message.document or message.video or message.audio
@@ -526,28 +534,74 @@ async def handle_new_file_automation(client: Client, message: Message):
         IMPORT_QUEUES[series_id] = []
     IMPORT_QUEUES[series_id].append((client, message, series_id, series_name))
     
-    if series_id not in QUEUE_LOCKS:
+    existing_task = QUEUE_LOCKS.get(series_id)
+    if not existing_task or existing_task.done():
         QUEUE_LOCKS[series_id] = asyncio.create_task(process_import_queue(series_id))
 
 async def process_import_queue(series_id: int):
-    await asyncio.sleep(1.5)
-    
-    if series_id not in IMPORT_QUEUES or not IMPORT_QUEUES[series_id]:
-        QUEUE_LOCKS.pop(series_id, None)
-        return
-        
-    pending_items = sorted(IMPORT_QUEUES[series_id], key=lambda x: x[1].id)
-    IMPORT_QUEUES[series_id] = []
-    
-    for client, message, s_id, s_name in pending_items:
-        try:
-            await _import_single_file_sequentially(client, message, s_id, s_name)
-        except Exception as e:
-            print(f"Error importing file sequentially: {e}")
-            
-    QUEUE_LOCKS.pop(series_id, None)
+    try:
+        await asyncio.sleep(1.5)
 
-async def _import_single_file_sequentially(client: Client, message: Message, series_id: int, series_name: str):
+        while IMPORT_QUEUES.get(series_id):
+            pending_items = sorted(IMPORT_QUEUES[series_id], key=lambda x: x[1].id)
+            IMPORT_QUEUES[series_id] = []
+
+            # Pre-parse metadata so files without a text header or explicit episode_range
+            # group dynamically by (season, quality) using actual min..max episodes (not hardcoded 4).
+            parsed_entries = []
+            batch_ep_bounds = {}  # (season_num, quality_lower) -> [min_ep, max_ep]
+            ctx_list = ACTIVE_TEXT_CONTEXT.get(series_id) or []
+
+            for client, message, s_id, s_name in pending_items:
+                media = message.document or message.video or message.audio
+                if not media:
+                    parsed_entries.append((client, message, s_id, s_name, None))
+                    continue
+                file_name = getattr(media, "file_name", "Media File")
+                caption = message.caption or ""
+                meta = await parse_file_metadata(file_name, caption) or {}
+
+                ep_num = meta.get("episode_number")
+                season_num = meta.get("season_number") or 1
+                if ctx_list:
+                    for c_season, c_quality, c_start, c_end in reversed(ctx_list):
+                        if c_season == season_num and (ep_num is None or c_start <= ep_num <= c_end):
+                            if not meta.get("resolution") and not meta.get("quality") and c_quality:
+                                meta["resolution"] = c_quality
+                            if not meta.get("episode_range"):
+                                meta["episode_range"] = f"{c_start:02d}-{c_end:02d}"
+                            break
+
+                if not meta.get("episode_range") and ep_num is not None:
+                    q_key = (meta.get("resolution") or meta.get("quality") or "720p").lower()
+                    b_key = (season_num, q_key)
+                    if b_key not in batch_ep_bounds:
+                        batch_ep_bounds[b_key] = [ep_num, ep_num]
+                    else:
+                        batch_ep_bounds[b_key][0] = min(batch_ep_bounds[b_key][0], ep_num)
+                        batch_ep_bounds[b_key][1] = max(batch_ep_bounds[b_key][1], ep_num)
+
+                parsed_entries.append((client, message, s_id, s_name, meta))
+
+            for client, message, s_id, s_name, meta in parsed_entries:
+                if meta and not meta.get("episode_range") and meta.get("episode_number") is not None:
+                    season_num = meta.get("season_number") or 1
+                    q_key = (meta.get("resolution") or meta.get("quality") or "720p").lower()
+                    bounds = batch_ep_bounds.get((season_num, q_key))
+                    if bounds:
+                        meta["episode_range"] = f"{bounds[0]:02d}-{bounds[1]:02d}"
+                try:
+                    await _import_single_file_sequentially(client, message, s_id, s_name, precomputed_metadata=meta)
+                except Exception as e:
+                    print(f"Error importing file sequentially: {e}")
+
+            await asyncio.sleep(0.1)
+    finally:
+        QUEUE_LOCKS.pop(series_id, None)
+        if IMPORT_QUEUES.get(series_id) and series_id not in QUEUE_LOCKS:
+            QUEUE_LOCKS[series_id] = asyncio.create_task(process_import_queue(series_id))
+
+async def _import_single_file_sequentially(client: Client, message: Message, series_id: int, series_name: str, precomputed_metadata: dict = None):
     media = message.document or message.video or message.audio
     if not media:
         return
@@ -557,9 +611,25 @@ async def _import_single_file_sequentially(client: Client, message: Message, ser
     mime_type = getattr(media, "mime_type", "unknown")
     caption = message.caption or ""
     
-    metadata = await parse_file_metadata(file_name, caption)
-    if not metadata:
-        metadata = {}
+    if precomputed_metadata is not None:
+        metadata = precomputed_metadata
+    else:
+        metadata = await parse_file_metadata(file_name, caption)
+        if not metadata:
+            metadata = {}
+
+        # Apply active text-header context (quality / episode range) if file metadata omitted it
+        ctx_list = ACTIVE_TEXT_CONTEXT.get(series_id) or []
+        if ctx_list:
+            ep_num_ctx = metadata.get("episode_number")
+            season_ctx = metadata.get("season_number") or 1
+            for c_season, c_quality, c_start, c_end in reversed(ctx_list):
+                if c_season == season_ctx and (ep_num_ctx is None or c_start <= ep_num_ctx <= c_end):
+                    if not metadata.get("resolution") and not metadata.get("quality") and c_quality:
+                        metadata["resolution"] = c_quality
+                    if not metadata.get("episode_range"):
+                        metadata["episode_range"] = f"{c_start:02d}-{c_end:02d}"
+                    break
         
     is_duplicate = await check_file_duplicate(series_id, file_name, file_size)
     if is_duplicate:
@@ -638,6 +708,16 @@ async def handle_sticker_automation(client: Client, message: Message):
     if not message.sticker:
         return
 
+    # Wait for any in-flight file handlers in this channel to finish queuing their messages
+    while True:
+        inflight = [
+            t for t in list(INFLIGHT_FILE_HANDLERS.get(message.chat.id, ()))
+            if t and not t.done() and t is not asyncio.current_task()
+        ]
+        if not inflight:
+            break
+        await asyncio.gather(*inflight, return_exceptions=True)
+
     chat_id_str = str(message.chat.id)
     chat_username = f"@{message.chat.username}" if message.chat.username else None
 
@@ -649,21 +729,27 @@ async def handle_sticker_automation(client: Client, message: Message):
         if not series_obj.get("auto_detect_enabled", True):
             return
         series_id = series_obj["id"]
-        # Wait for any in-flight file import queue for this series to finish
-        queue_task = QUEUE_LOCKS.get(series_id)
-        if queue_task and not queue_task.done():
+        # Wait for all in-flight file import queue iterations for this series to finish
+        while True:
+            queue_task = QUEUE_LOCKS.get(series_id)
+            if not queue_task or queue_task.done():
+                break
             try:
                 await queue_task
             except Exception:
-                pass
+                break
         await flush_series_update_batch(series_id)
         await flush_updates_for_channel(message.chat.id)
+        ACTIVE_TEXT_CONTEXT.pop(series_id, None)
     else:
-        # Global weekly source channel: wait for any active import queues, then flush batches for this chat
-        active_tasks = [t for t in list(QUEUE_LOCKS.values()) if t and not t.done()]
-        if active_tasks:
+        # Global weekly source channel: wait for all active import queues, then flush batches for this chat
+        while True:
+            active_tasks = [t for t in list(QUEUE_LOCKS.values()) if t and not t.done()]
+            if not active_tasks:
+                break
             await asyncio.gather(*active_tasks, return_exceptions=True)
         await flush_updates_for_channel(message.chat.id)
+        ACTIVE_TEXT_CONTEXT.clear()
 
 
 def register_automation_handlers(app: Client):
@@ -675,7 +761,17 @@ def register_automation_handlers(app: Client):
         try:
             media = message.document or message.video or message.audio
             if media:
-                await handle_new_file_automation(client, message)
+                task = asyncio.current_task()
+                chat_id = message.chat.id
+                if task is not None:
+                    INFLIGHT_FILE_HANDLERS.setdefault(chat_id, set()).add(task)
+                try:
+                    await handle_new_file_automation(client, message)
+                finally:
+                    if task is not None and chat_id in INFLIGHT_FILE_HANDLERS:
+                        INFLIGHT_FILE_HANDLERS[chat_id].discard(task)
+                        if not INFLIGHT_FILE_HANDLERS[chat_id]:
+                            INFLIGHT_FILE_HANDLERS.pop(chat_id, None)
             elif message.sticker:
                 await handle_sticker_automation(client, message)
             elif message.text:

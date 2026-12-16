@@ -270,10 +270,18 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
                 active_text_ranges[(t_season, t_quality)] = (t_start, t_end)
             elif ev_type == "media":
                 msg, metadata = payload
-                quality = metadata.get("resolution") or metadata.get("quality") or "720p"
                 season = metadata.get("season_number") or 1
                 ep_num = metadata.get("episode_number")
                 ep_range = metadata.get("episode_range")
+                quality = metadata.get("resolution") or metadata.get("quality")
+
+                if not quality:
+                    for (t_season, t_quality), (t_s, t_e) in active_text_ranges.items():
+                        if t_season == season and t_quality and (ep_num is None or t_s <= ep_num <= t_e):
+                            quality = t_quality
+                            break
+                    if not quality:
+                        quality = "720p"
 
                 if ep_range:
                     m_digits = re.findall(r'\d+', ep_range)
@@ -293,18 +301,8 @@ async def scan_channel_task(client: Client, admin_chat_id: int, admin_message_id
             ep_nums = [m[1].get("episode_number") for m in items if m[1].get("episode_number") is not None]
             if ep_nums:
                 min_ep, max_ep = min(ep_nums), max(ep_nums)
-                if max_ep - min_ep <= 3:
-                    for msg, _ in items:
-                        groups.setdefault((season, min_ep, max_ep, quality), []).append(msg)
-                else:
-                    for msg, meta in items:
-                        ep = meta.get("episode_number")
-                        if ep is not None:
-                            s_ep = ((ep - 1) // 4) * 4 + 1
-                            e_ep = s_ep + 3
-                        else:
-                            s_ep, e_ep = min_ep, max_ep
-                        groups.setdefault((season, s_ep, e_ep, quality), []).append(msg)
+                for msg, _ in items:
+                    groups.setdefault((season, min_ep, max_ep, quality), []).append(msg)
             else:
                 for msg, _ in items:
                     groups.setdefault((season, 1, max(1, len(items)), quality), []).append(msg)
