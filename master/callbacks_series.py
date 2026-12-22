@@ -1986,11 +1986,17 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             return await callback.answer("Journey not found.", show_alert=True)
         settings = await database.get_settings()
         bot_username = settings.get("primary_clone_username") or (getattr(client.me, "username", "") or "SampleBot")
-        preview_msg_text = render_update_msg_preview(j, bot_username, is_scan=True)
+        preview_msg_text = render_update_msg_preview(
+            j, bot_username, is_scan=True,
+            admin_name=settings.get("admin_name", ""),
+            admin_username=settings.get("admin_username", ""),
+            admin_link=settings.get("admin_link", ""),
+        )
         await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
         sent_preview = await client.send_message(
             chat_id=callback.message.chat.id,
             text=preview_msg_text,
+            disable_web_page_preview=True,
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ Close Preview", callback_data="close_upd_preview")]])
         )
         async def _delete_scan_up_preview_later(msg):
@@ -2027,11 +2033,17 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             return await callback.answer("Journey not found.", show_alert=True)
         settings = await database.get_settings()
         bot_username = settings.get("primary_clone_username") or (getattr(client.me, "username", "") or "SampleBot")
-        preview_msg_text = render_update_msg_preview(j, bot_username)
+        preview_msg_text = render_update_msg_preview(
+            j, bot_username,
+            admin_name=settings.get("admin_name", ""),
+            admin_username=settings.get("admin_username", ""),
+            admin_link=settings.get("admin_link", ""),
+        )
         await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
         sent_preview = await client.send_message(
             chat_id=callback.message.chat.id,
             text=preview_msg_text,
+            disable_web_page_preview=True,
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("❌ Close Preview", callback_data="close_upd_preview")]])
         )
         async def _delete_up_preview_later(msg):

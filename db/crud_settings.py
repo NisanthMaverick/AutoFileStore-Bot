@@ -48,6 +48,7 @@ def _get_settings_sync():
             "more_info_msg": settings.more_info_msg,
             "info_button_enabled": settings.info_button_enabled,
             "admin_name": getattr(settings, "admin_name", "") or "",
+            "admin_username": getattr(settings, "admin_username", "") or "",
             "admin_link": getattr(settings, "admin_link", "") or ""
         }
     _SETTINGS_CACHE = result

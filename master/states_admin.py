@@ -862,6 +862,24 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
             await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
         return True
 
+    elif state == "waiting_for_admin_username":
+        val = message.text.strip()
+        ADMIN_STATES.pop(user_id, None)
+        if val.lower() in ("none", "reset", "clear"):
+            await database.update_settings({"admin_username": ""})
+            text = "✅ **Admin Username cleared!**"
+        else:
+            clean_un = val.lstrip("@")
+            formatted_un = f"@{clean_un}" if clean_un else ""
+            await database.update_settings({"admin_username": formatted_un})
+            text = f"✅ **Admin Username updated to:** `{formatted_un}`"
+        if message_id:
+            await show_bot_config(client, message.chat.id, message_id)
+            await message.reply_text(text)
+        else:
+            await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
+        return True
+
     elif state == "waiting_for_admin_link":
         val = message.text.strip()
         ADMIN_STATES.pop(user_id, None)

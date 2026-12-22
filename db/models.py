@@ -43,6 +43,7 @@ class Settings(Base):
     clone_bot_premium_only = Column(Boolean, default=False)
     info_button_enabled = Column(Boolean, default=True)
     admin_name = Column(String, default="")
+    admin_username = Column(String, default="")
     admin_link = Column(String, default="")
 
 
@@ -283,6 +284,10 @@ def db_init():
     if "admin_name" not in columns_sett:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE settings ADD COLUMN admin_name VARCHAR DEFAULT ''"))
+            conn.commit()
+    if "admin_username" not in columns_sett:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE settings ADD COLUMN admin_username VARCHAR DEFAULT ''"))
             conn.commit()
     if "admin_link" not in columns_sett:
         with engine.connect() as conn:

@@ -149,17 +149,26 @@ def format_fillings(template: str, data: dict) -> str:
     clone_url = f"https://t.me/{clone_bot}" if clone_bot else ""
 
     admin_name = (data.get("admin_name") or "").strip()
+    admin_username_raw = (data.get("admin_username") or "").strip().lstrip("@")
+    admin_username = f"@{admin_username_raw}" if admin_username_raw else ""
     admin_link = (data.get("admin_link") or "").strip()
-    if admin_name and admin_link:
+    if not admin_link and admin_username_raw:
+        admin_link = f"https://t.me/{admin_username_raw}"
+
+    if admin_link:
         if admin_link.startswith("http"):
             admin_url = admin_link
         elif admin_link.startswith("@"):
             admin_url = f"https://t.me/{admin_link[1:]}"
         else:
             admin_url = f"https://t.me/{admin_link}"
+    else:
+        admin_url = ""
+
+    if admin_name and admin_url:
         admin_mention = f"[{admin_name}]({admin_url})"
     else:
-        admin_mention = admin_name or admin_link
+        admin_mention = admin_name or admin_username or admin_link
     
     replacements = {
         "{series_name}": series_name,
@@ -192,9 +201,15 @@ def format_fillings(template: str, data: dict) -> str:
         "{clone_url}": clone_url,
         "{admin_name}": admin_name,
         "{Admin name}": admin_name,
+        "{admin_username}": admin_username,
+        "{Admin username}": admin_username,
         "{admin_link}": admin_link,
         "{Admin link}": admin_link,
         "{admin_mention}": admin_mention,
+        "{Admin mention}": admin_mention,
+        "{admin_name : admin_link}": admin_mention,
+        "{Admin name : Admin link}": admin_mention,
+        "{admin_name:admin_link}": admin_mention,
     }
     
     res = template
@@ -266,8 +281,9 @@ def get_fillings_help_text() -> str:
         "• `{clone_url}` — Primary Clone URL (`https://t.me/CloneBot`)\n\n"
         "👤 **Admin:**\n"
         "• `{admin_name}` — Admin Name only\n"
-        "• `{admin_link}` — Admin Link / `@username` only\n"
-        "• `{admin_mention}` — Clickable `[Admin Name](Admin Link)`\n"
-        "  _Example:_ `{admin_name} : {admin_link}`\n\n"
+        "• `{admin_username}` — Admin `@username` only\n"
+        "• `{admin_link}` — Admin Link (`https://t.me/...`)\n"
+        "• `{admin_mention}` — Clickable mention (`[Admin Name](Admin Link)`)\n"
+        "  _Shortcut:_ `{admin_name : admin_link}` also creates the clickable mention\n\n"
         "🎨 **Text Styles:** `**Bold**`, `__Italic__`, `**__Bold Italic__**`, `` `Mono` ``\n"
     )

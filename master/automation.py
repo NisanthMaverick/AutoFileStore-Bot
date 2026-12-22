@@ -171,6 +171,7 @@ async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, 
         "delay_days": date_info["delay_days_str"],
         "quality": quality,
         "admin_name": settings.get("admin_name", ""),
+        "admin_username": settings.get("admin_username", ""),
         "admin_link": settings.get("admin_link", ""),
     }
     return journey, fill_data

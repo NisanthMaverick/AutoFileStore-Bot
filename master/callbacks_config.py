@@ -51,6 +51,21 @@ async def handle_config_callbacks(client: Client, callback: CallbackQuery, data:
         )
         return True
 
+    elif data == "edit_admin_username":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_username") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_username", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "🆔 **Configure Admin Username (Filling)**\n\n"
+            "Used for `{admin_username}` (e.g. `@username`) and auto-builds `{admin_link}` / `{admin_mention}` if no custom link is set.\n\n"
+            f"Current Admin Username: `{current}`\n\n"
+            "Send the Admin Username below (e.g. `@aLooser` or `aLooser`), or send `none` / `reset` to clear.\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data="bot_config")]])
+        )
+        return True
+
     elif data == "edit_admin_link":
         await callback.answer()
         settings = await database.get_settings()

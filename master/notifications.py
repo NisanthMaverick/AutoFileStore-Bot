@@ -194,6 +194,7 @@ async def flush_series_update_batch(series_id: int) -> bool:
             "bot_username": bot_username,
             "clone_bot": primary_clone or bot_username,
             "admin_name": settings.get("admin_name", ""),
+            "admin_username": settings.get("admin_username", ""),
             "admin_link": settings.get("admin_link", ""),
         }
 
@@ -274,10 +275,10 @@ async def approve_pending_update_alert(client: Client, alert_id: str) -> tuple[b
         return False, "This update prompt has expired or was already handled."
 
     try:
-        await client.send_message(chat_id=alert["chat_id"], text=alert["msg_text"])
+        await client.send_message(chat_id=alert["chat_id"], text=alert["msg_text"], disable_web_page_preview=True)
     except FloodWait as e:
         await asyncio.sleep(e.value + 1)
-        await client.send_message(chat_id=alert["chat_id"], text=alert["msg_text"])
+        await client.send_message(chat_id=alert["chat_id"], text=alert["msg_text"], disable_web_page_preview=True)
     except Exception as err:
         return False, f"Failed to post to channel {alert['update_channel']}: {err}"
 
