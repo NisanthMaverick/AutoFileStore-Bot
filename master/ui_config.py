@@ -74,7 +74,7 @@ async def show_bot_config(client: Client, chat_id: int, message_id: int):
         ]
     ])
     try:
-        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup)
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error rendering bot_config: {e}")
 
@@ -102,7 +102,7 @@ async def show_auto_delete_menu(client: Client, chat_id: int, message_id: int):
         ]
     ])
     try:
-        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup)
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error rendering auto_delete_menu: {e}")
 
@@ -190,7 +190,7 @@ async def show_fsub_ch_details(client: Client, chat_id: int, message_id: int, id
         ]
     ]
     try:
-        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
     except Exception as e:
         print(f"Error rendering fsub_ch_details: {e}")
 
@@ -243,7 +243,7 @@ async def show_btn_details(client: Client, chat_id: int, message_id: int, idx: i
         ]
     ]
     try:
-        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
     except Exception as e:
         print(f"Error rendering btn_details: {e}")
 
