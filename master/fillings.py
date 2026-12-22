@@ -213,10 +213,15 @@ def format_fillings(template: str, data: dict) -> str:
         admin_link = f"https://t.me/{admin_username_raw}"
 
     if admin_link:
-        if admin_link.startswith("http"):
+        low = admin_link.lower()
+        if low.startswith(("http://", "https://")):
             admin_url = admin_link
+        elif low.startswith(("t.me/", "telegram.me/", "telegram.dog/")):
+            admin_url = f"https://{admin_link}"
         elif admin_link.startswith("@"):
             admin_url = f"https://t.me/{admin_link[1:]}"
+        elif "." in admin_link:
+            admin_url = f"https://{admin_link}"
         else:
             admin_url = f"https://t.me/{admin_link}"
     else:

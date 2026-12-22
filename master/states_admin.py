@@ -878,9 +878,9 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
         import json
         from .fillings import get_admin_profiles
         val = message.text.strip()
-        state_data = state_info.get("data", {})
-        idx = state_data.get("idx", 0)
-        field = state_data.get("field", "name")
+        nested = state_data.get("data", {})
+        idx = nested.get("idx", 0)
+        field = nested.get("field", "name")
         ADMIN_STATES.pop(user_id, None)
 
         settings = await database.get_settings()
