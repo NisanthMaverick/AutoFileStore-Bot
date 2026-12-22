@@ -7,7 +7,7 @@ from pyrogram.errors import FloodWait
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import database
 from config import OWNER_ID
-from .fillings import format_fillings, to_small_text, apply_message_style, resolve_series_release_date
+from .fillings import format_fillings, to_small_text, apply_message_style, resolve_series_release_date, resolve_admin_filling_data
 
 # Pending batches awaiting end-of-series sticker:
 # series_id -> {
@@ -175,6 +175,7 @@ async def flush_series_update_batch(series_id: int) -> bool:
             episodes_str = ""
 
         date_info = resolve_series_release_date(series)
+        admin_info = resolve_admin_filling_data(settings)
         fillings_data = {
             "series_name": series["title"],
             "journey_name": journey["name"],
@@ -193,10 +194,10 @@ async def flush_series_update_batch(series_id: int) -> bool:
             "quality": combined_quality,
             "bot_username": bot_username,
             "clone_bot": primary_clone or bot_username,
-            "admin_name": settings.get("admin_name", ""),
-            "admin_username": settings.get("admin_username", ""),
-            "admin_link": settings.get("admin_link", ""),
-            "admin_button_name": settings.get("admin_button_name", ""),
+            "admin_name": admin_info["admin_name"],
+            "admin_username": admin_info["admin_username"],
+            "admin_link": admin_info["admin_link"],
+            "admin_button_name": admin_info["admin_button_name"],
         }
 
         msg_text = format_fillings(tmpl, fillings_data)

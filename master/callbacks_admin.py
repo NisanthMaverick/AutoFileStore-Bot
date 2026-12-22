@@ -9,7 +9,7 @@ from .helpers import (
     ADMIN_STATES, log_admin_action, get_back_button
 )
 from .ui_admin import (
-    show_db_sync, show_manage_clones, show_mgr_admins, show_backup_menu,
+    show_db_sync, show_manage_clones, show_mgr_admins, show_admin_profile_detail, show_backup_menu,
     get_manage_clones_markup, get_bot_details_markup, show_bot_details, show_sub_mgr,
     show_remove_subscriber_menu, show_lock_settings, show_active_series_config,
     show_premium_users_panel, show_journey_db_channels,
@@ -512,6 +512,90 @@ async def handle_admin_callbacks(client: Client, callback: CallbackQuery, data: 
         await callback.message.edit_text(
             "🛡️ **Remove Administrator**\n\nPlease enter the numerical Telegram User ID of the admin to remove:\n\n❌ Send /cancel to abort.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="mgr_admins")]])
+        )
+        return True
+
+    elif data == "admin_prof_add":
+        await callback.answer()
+        ADMIN_STATES[user_id] = {"state": "waiting_for_new_admin_profile", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "➕ **Add New Admin Profile**\n\n"
+            "Send the **Admin Name** for this profile (e.g. `Nisanth`):\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="mgr_admins")]])
+        )
+        return True
+
+    elif data.startswith("admin_prof_view_"):
+        idx = int(data.split("_")[3])
+        await callback.answer()
+        await show_admin_profile_detail(client, callback.message.chat.id, callback.message.id, idx)
+        return True
+
+    elif data.startswith("admin_prof_prim_"):
+        import json
+        from .fillings import get_admin_profiles
+        idx = int(data.split("_")[3])
+        settings = await database.get_settings()
+        profiles = get_admin_profiles(settings)
+        if 0 <= idx < len(profiles):
+            for i, p in enumerate(profiles):
+                p["is_primary"] = (i == idx)
+            await database.update_settings({"admin_profiles": json.dumps(profiles)})
+            await callback.answer("⭐ Set as Primary Admin!")
+        await show_admin_profile_detail(client, callback.message.chat.id, callback.message.id, idx)
+        return True
+
+    elif data.startswith("admin_prof_msgm_"):
+        import json
+        from .fillings import get_admin_profiles
+        idx = int(data.split("_")[3])
+        settings = await database.get_settings()
+        profiles = get_admin_profiles(settings)
+        if 0 <= idx < len(profiles):
+            was_set = bool(profiles[idx].get("is_msg_mention"))
+            for i, p in enumerate(profiles):
+                p["is_msg_mention"] = (i == idx and not was_set)
+            await database.update_settings({"admin_profiles": json.dumps(profiles)})
+            await callback.answer("💬 Unset Msg Mention Admin (using Primary)" if was_set else "💬 Set as Msg Mention Admin!")
+        await show_admin_profile_detail(client, callback.message.chat.id, callback.message.id, idx)
+        return True
+
+    elif data.startswith("admin_prof_del_"):
+        import json
+        from .fillings import get_admin_profiles
+        idx = int(data.split("_")[3])
+        settings = await database.get_settings()
+        profiles = get_admin_profiles(settings)
+        if 0 <= idx < len(profiles):
+            removed = profiles.pop(idx)
+            if removed.get("is_primary") and profiles:
+                profiles[0]["is_primary"] = True
+            await database.update_settings({"admin_profiles": json.dumps(profiles)})
+            await callback.answer("🗑 Admin Profile deleted!")
+        await show_mgr_admins(client, callback.message.chat.id, callback.message.id)
+        return True
+
+    elif data.startswith("admin_prof_edit_"):
+        parts = data.split("_")
+        field = parts[3]  # name, username, link, button
+        idx = int(parts[4])
+        prompts = {
+            "name": ("👤 **Edit Admin Name**", "Send the new Admin Name (or `none` to clear):"),
+            "username": ("🆔 **Edit Admin Username**", "Send the new Admin Username (e.g. `@aLooser`, or `none` to clear):"),
+            "link": ("🔗 **Edit Admin Link**", "Send the new Admin Link (e.g. `https://t.me/aLooser`, or `none` to clear):"),
+            "button": ("🔘 **Edit Button Name**", "Send the new Button Name (e.g. `Report to admin`, or `none` to clear):"),
+        }
+        title, desc = prompts.get(field, ("✏️ **Edit Field**", "Send new value:"))
+        await callback.answer()
+        ADMIN_STATES[user_id] = {
+            "state": "waiting_for_admin_profile_field",
+            "message_id": callback.message.id,
+            "data": {"idx": idx, "field": field},
+        }
+        await callback.message.edit_text(
+            f"{title}\n\n{desc}\n\n❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data=f"admin_prof_view_{idx}")]])
         )
         return True
 

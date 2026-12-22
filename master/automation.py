@@ -10,7 +10,7 @@ import database
 from db.models import SessionLocal, FileRecord, SeriesSection
 from .ai_parser import parse_file_metadata
 from .helpers import log_admin_action, get_readable_size
-from .fillings import format_fillings, to_small_text, resolve_series_release_date
+from .fillings import format_fillings, to_small_text, resolve_series_release_date, resolve_admin_filling_data
 from .notifications import (
     record_series_file_update,
     record_series_text_context,
@@ -154,6 +154,7 @@ async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, 
         journey = await database.get_journey(series_ref["journey_id"])
     settings = await database.get_settings()
     date_info = resolve_series_release_date(series_ref)
+    admin_info = resolve_admin_filling_data(settings)
     fill_data = {
         "series_name": series_ref["title"] if series_ref else "",
         "journey_name": journey["name"] if journey else "",
@@ -170,10 +171,10 @@ async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, 
         "delay_short": date_info["delay_short"],
         "delay_days": date_info["delay_days_str"],
         "quality": quality,
-        "admin_name": settings.get("admin_name", ""),
-        "admin_username": settings.get("admin_username", ""),
-        "admin_link": settings.get("admin_link", ""),
-        "admin_button_name": settings.get("admin_button_name", ""),
+        "admin_name": admin_info["admin_name"],
+        "admin_username": admin_info["admin_username"],
+        "admin_link": admin_info["admin_link"],
+        "admin_button_name": admin_info["admin_button_name"],
     }
     return journey, fill_data
 

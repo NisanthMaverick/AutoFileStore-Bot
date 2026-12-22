@@ -50,7 +50,8 @@ def _get_settings_sync():
             "admin_name": getattr(settings, "admin_name", "") or "",
             "admin_username": getattr(settings, "admin_username", "") or "",
             "admin_link": getattr(settings, "admin_link", "") or "",
-            "admin_button_name": getattr(settings, "admin_button_name", "") or ""
+            "admin_button_name": getattr(settings, "admin_button_name", "") or "",
+            "admin_profiles": getattr(settings, "admin_profiles", "[]") or "[]"
         }
     _SETTINGS_CACHE = result
     _SETTINGS_CACHE_EXPIRY = time.time() + SETTINGS_CACHE_TTL

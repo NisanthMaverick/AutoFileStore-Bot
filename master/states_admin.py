@@ -10,7 +10,7 @@ from .helpers import (
     ADMIN_STATES, log_admin_action, get_back_button
 )
 from .ui_config import show_auto_delete_menu, show_bot_config
-from .ui_admin import show_db_sync, show_mgr_admins, show_lock_settings
+from .ui_admin import show_db_sync, show_mgr_admins, show_admin_profile_detail, show_lock_settings
 
 ACTIVE_BROADCASTS = {}
 
@@ -844,6 +844,66 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
                 await message.reply_text(text)
         else:
             await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Admin Settings", callback_data="admin_settings")]]))
+        return True
+
+    elif state == "waiting_for_new_admin_profile":
+        import json
+        from .fillings import get_admin_profiles
+        name_val = message.text.strip()
+        ADMIN_STATES.pop(user_id, None)
+        settings = await database.get_settings()
+        profiles = get_admin_profiles(settings)
+        new_prof = {
+            "name": name_val,
+            "username": "",
+            "link": "",
+            "button_name": "",
+            "is_primary": len(profiles) == 0,
+            "is_msg_mention": False,
+        }
+        profiles.append(new_prof)
+        new_idx = len(profiles) - 1
+        await database.update_settings({"admin_profiles": json.dumps(profiles)})
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        if message_id:
+            await show_admin_profile_detail(client, message.chat.id, message_id, new_idx)
+        else:
+            await message.reply_text(f"✅ Added Admin Profile: `{name_val}`", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Open Profile", callback_data=f"admin_prof_view_{new_idx}")]]))
+        return True
+
+    elif state == "waiting_for_admin_profile_field":
+        import json
+        from .fillings import get_admin_profiles
+        val = message.text.strip()
+        state_data = state_info.get("data", {})
+        idx = state_data.get("idx", 0)
+        field = state_data.get("field", "name")
+        ADMIN_STATES.pop(user_id, None)
+
+        settings = await database.get_settings()
+        profiles = get_admin_profiles(settings)
+        if 0 <= idx < len(profiles):
+            field_map = {"name": "name", "username": "username", "link": "link", "button": "button_name"}
+            key = field_map.get(field, "name")
+            if val.lower() in ("none", "reset", "clear"):
+                profiles[idx][key] = ""
+            elif key == "username":
+                clean_un = val.lstrip("@")
+                profiles[idx][key] = f"@{clean_un}" if clean_un else ""
+            else:
+                profiles[idx][key] = val
+            await database.update_settings({"admin_profiles": json.dumps(profiles)})
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        if message_id:
+            await show_admin_profile_detail(client, message.chat.id, message_id, idx)
+        else:
+            await message.reply_text("✅ **Admin Profile updated!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Profile", callback_data=f"admin_prof_view_{idx}")]]))
         return True
 
     elif state == "waiting_for_admin_name":

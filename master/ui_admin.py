@@ -96,55 +96,117 @@ async def show_manage_clones(client: Client, chat_id: int, message_id: int):
         print(f"Error rendering manage_clones: {e}")
 
 async def show_mgr_admins(client: Client, chat_id: int, message_id: int):
-    from .fillings import format_fillings
+    from .fillings import format_fillings, get_admin_profiles, resolve_admin_filling_data
     settings = await database.get_settings()
-    admin_name = settings.get("admin_name") or "_Not Set_"
-    admin_username = settings.get("admin_username") or "_Not Set_"
-    admin_link = settings.get("admin_link") or "_Not Set_"
-    admin_button_name = settings.get("admin_button_name") or "_Not Set_"
+    profiles = get_admin_profiles(settings)
+    admin_info = resolve_admin_filling_data(settings)
+
+    prim = admin_info.get("_primary_profile")
+    msg_m = admin_info.get("_msg_mention_profile")
+    prim_label = f"{prim.get('name') or prim.get('username') or 'Unnamed'}" if prim else "_Not Set_"
+    msg_m_label = f"{msg_m.get('name') or msg_m.get('username') or 'Unnamed'}" if msg_m else "_Uses Primary Admin_"
 
     preview_mention = format_fillings(
         "{admin_mention}",
         {
-            "admin_name": settings.get("admin_name", ""),
-            "admin_username": settings.get("admin_username", ""),
-            "admin_link": settings.get("admin_link", ""),
-            "admin_button_name": settings.get("admin_button_name", ""),
+            "admin_name": admin_info["admin_name"],
+            "admin_username": admin_info["admin_username"],
+            "admin_link": admin_info["admin_link"],
+            "admin_button_name": admin_info["admin_button_name"],
         },
     ) or "_Not configured yet_"
 
     text = (
-        f"🛡️ **Administrators & Admin Fillings**\n\n"
-        f"👑 **Master Owner:** `{OWNER_ID}`\n\n"
-        f"📝 **Admin Filling Settings:**\n"
-        f"• **Admin Name (`{{admin_name}}`):** `{admin_name}`\n"
-        f"• **Admin Username (`{{admin_username}}`):** `{admin_username}`\n"
-        f"• **Admin Link (`{{admin_link}}`):** `{admin_link}`\n"
-        f"• **Button Name (`{{admin_button}}`):** `{admin_button_name}`\n\n"
-        f"👁 **Mention Preview (`{{admin_mention}}`):** {preview_mention}"
+        f"🛡️ **Administrators & Admin Profiles**\n\n"
+        f"👑 **Master Owner:** `{OWNER_ID}`\n"
+        f"⭐ **Primary Admin:** {prim_label}\n"
+        f"💬 **Msg Mention Admin:** {msg_m_label}\n"
+        f"👁 **Active Mention (`{{admin_mention}}`):** {preview_mention}\n\n"
+        f"Select an Admin Profile below to edit, or set **Primary** / **Msg Mention** role:"
     )
-    
-    markup = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("➕ Add Admin ID", callback_data="add_admin_id"),
-            InlineKeyboardButton("🗑 Remove Admin ID", callback_data="remove_admin_id")
-        ],
-        [
-            InlineKeyboardButton("👤 Set Admin Name", callback_data="edit_admin_name"),
-            InlineKeyboardButton("🆔 Set Admin Username", callback_data="edit_admin_username")
-        ],
-        [
-            InlineKeyboardButton("🔗 Set Admin Link", callback_data="edit_admin_link"),
-            InlineKeyboardButton("🔘 Set Button Name", callback_data="edit_admin_button_name")
-        ],
-        [
-            InlineKeyboardButton("🔙 Back", callback_data="admin_settings")
-        ]
+
+    buttons = []
+    for idx, p in enumerate(profiles):
+        badges = []
+        if p.get("is_primary"):
+            badges.append("⭐")
+        if p.get("is_msg_mention"):
+            badges.append("💬")
+        badge_str = " ".join(badges) + " " if badges else "👤 "
+        label = p.get("name") or p.get("username") or f"Admin {idx+1}"
+        if p.get("username") and p.get("name"):
+            label = f"{p['name']} ({p['username']})"
+        buttons.append([InlineKeyboardButton(f"{badge_str}{label}", callback_data=f"admin_prof_view_{idx}")])
+
+    buttons.append([InlineKeyboardButton("➕ Add Admin Profile", callback_data="admin_prof_add")])
+    buttons.append([
+        InlineKeyboardButton("➕ Add Admin ID", callback_data="add_admin_id"),
+        InlineKeyboardButton("🗑 Remove Admin ID", callback_data="remove_admin_id")
     ])
+    buttons.append([InlineKeyboardButton("🔙 Back", callback_data="admin_settings")])
+
     try:
-        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup, disable_web_page_preview=True)
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
     except Exception as e:
         print(f"Error rendering mgr_admins: {e}")
+
+
+async def show_admin_profile_detail(client: Client, chat_id: int, message_id: int, idx: int):
+    from .fillings import format_fillings, get_admin_profiles
+    settings = await database.get_settings()
+    profiles = get_admin_profiles(settings)
+    if idx < 0 or idx >= len(profiles):
+        return await show_mgr_admins(client, chat_id, message_id)
+
+    p = profiles[idx]
+    is_primary = bool(p.get("is_primary"))
+    is_msg_mention = bool(p.get("is_msg_mention"))
+
+    preview_mention = format_fillings(
+        "{admin_mention}",
+        {
+            "admin_name": p.get("name", ""),
+            "admin_username": p.get("username", ""),
+            "admin_link": p.get("link", ""),
+            "admin_button_name": p.get("button_name", ""),
+        },
+    ) or "_Not configured_"
+
+    text = (
+        f"👤 **Admin Profile #{idx+1}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Admin Name (`{{admin_name}}`):** `{p.get('name') or '_Not Set_'}`\n"
+        f"• **Username (`{{admin_username}}`):** `{p.get('username') or '_Not Set_'}`\n"
+        f"• **Admin Link (`{{admin_link}}`):** `{p.get('link') or '_Auto from username_'}`\n"
+        f"• **Button Name (`{{admin_button}}`):** `{p.get('button_name') or '_Not Set_'}`\n\n"
+        f"• **Primary Admin:** {'Yes ⭐' if is_primary else 'No'}\n"
+        f"• **Msg Mention Admin:** {'Yes 💬' if is_msg_mention else 'No'}\n"
+        f"• **Preview (`{{admin_mention}}`):** {preview_mention}"
+    )
+
+    prim_btn = "⭐ Primary Admin ✅" if is_primary else "⭐ Set as Primary Admin"
+    msg_btn = "💬 Msg Mention ✅ (Tap to unset)" if is_msg_mention else "💬 Set as Msg Mention Admin"
+
+    buttons = [
+        [InlineKeyboardButton(prim_btn, callback_data=f"admin_prof_prim_{idx}")],
+        [InlineKeyboardButton(msg_btn, callback_data=f"admin_prof_msgm_{idx}")],
+        [
+            InlineKeyboardButton("👤 Edit Name", callback_data=f"admin_prof_edit_name_{idx}"),
+            InlineKeyboardButton("🆔 Edit Username", callback_data=f"admin_prof_edit_username_{idx}")
+        ],
+        [
+            InlineKeyboardButton("🔗 Edit Link", callback_data=f"admin_prof_edit_link_{idx}"),
+            InlineKeyboardButton("🔘 Edit Button Name", callback_data=f"admin_prof_edit_button_{idx}")
+        ],
+        [
+            InlineKeyboardButton("🗑 Delete Profile", callback_data=f"admin_prof_del_{idx}"),
+            InlineKeyboardButton("🔙 Back", callback_data="mgr_admins")
+        ]
+    ]
+
+    try:
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons), disable_web_page_preview=True)
+    except Exception as e:
+        print(f"Error rendering show_admin_profile_detail: {e}")
 
 def get_manage_clones_markup(bots, primary):
     buttons = []

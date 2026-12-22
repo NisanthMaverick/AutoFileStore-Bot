@@ -46,6 +46,7 @@ class Settings(Base):
     admin_username = Column(String, default="")
     admin_link = Column(String, default="")
     admin_button_name = Column(String, default="")
+    admin_profiles = Column(Text, default="[]")
 
 
 
@@ -297,6 +298,10 @@ def db_init():
     if "admin_button_name" not in columns_sett:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE settings ADD COLUMN admin_button_name VARCHAR DEFAULT ''"))
+            conn.commit()
+    if "admin_profiles" not in columns_sett:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE settings ADD COLUMN admin_profiles TEXT DEFAULT '[]'"))
             conn.commit()
 
     # journeys columns check

@@ -34,7 +34,7 @@ from .notifications import (
     discard_pending_update_alert,
     set_pending_update_alert_editing,
 )
-from .fillings import get_fillings_help_text, MESSAGE_STYLES, parse_schedule_days, WEEKDAY_SHORT_NAMES
+from .fillings import get_fillings_help_text, MESSAGE_STYLES, parse_schedule_days, WEEKDAY_SHORT_NAMES, resolve_admin_filling_data
 
 def to_small_text(text: str) -> str:
     superscript_map = {
@@ -1985,13 +1985,14 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         if not j:
             return await callback.answer("Journey not found.", show_alert=True)
         settings = await database.get_settings()
+        admin_info = resolve_admin_filling_data(settings)
         bot_username = settings.get("primary_clone_username") or (getattr(client.me, "username", "") or "SampleBot")
         preview_msg_text = render_update_msg_preview(
             j, bot_username, is_scan=True,
-            admin_name=settings.get("admin_name", ""),
-            admin_username=settings.get("admin_username", ""),
-            admin_link=settings.get("admin_link", ""),
-            admin_button_name=settings.get("admin_button_name", ""),
+            admin_name=admin_info["admin_name"],
+            admin_username=admin_info["admin_username"],
+            admin_link=admin_info["admin_link"],
+            admin_button_name=admin_info["admin_button_name"],
         )
         await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
         sent_preview = await client.send_message(
@@ -2033,13 +2034,14 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         if not j:
             return await callback.answer("Journey not found.", show_alert=True)
         settings = await database.get_settings()
+        admin_info = resolve_admin_filling_data(settings)
         bot_username = settings.get("primary_clone_username") or (getattr(client.me, "username", "") or "SampleBot")
         preview_msg_text = render_update_msg_preview(
             j, bot_username,
-            admin_name=settings.get("admin_name", ""),
-            admin_username=settings.get("admin_username", ""),
-            admin_link=settings.get("admin_link", ""),
-            admin_button_name=settings.get("admin_button_name", ""),
+            admin_name=admin_info["admin_name"],
+            admin_username=admin_info["admin_username"],
+            admin_link=admin_info["admin_link"],
+            admin_button_name=admin_info["admin_button_name"],
         )
         await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
         sent_preview = await client.send_message(

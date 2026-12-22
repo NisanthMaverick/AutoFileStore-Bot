@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta
 
 WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -16,6 +17,61 @@ def parse_schedule_days(raw: str) -> list:
             if 0 <= val <= 6 and val not in days:
                 days.append(val)
     return sorted(days)
+
+
+def get_admin_profiles(settings: dict) -> list:
+    """Parse admin_profiles JSON list from settings, migrating legacy single-admin fields if needed."""
+    raw = settings.get("admin_profiles") or "[]"
+    profiles = []
+    if isinstance(raw, list):
+        profiles = list(raw)
+    elif isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, list):
+                profiles = parsed
+        except Exception:
+            profiles = []
+
+    if not profiles and any(settings.get(k) for k in ("admin_name", "admin_username", "admin_link", "admin_button_name")):
+        profiles = [{
+            "name": settings.get("admin_name", ""),
+            "username": settings.get("admin_username", ""),
+            "link": settings.get("admin_link", ""),
+            "button_name": settings.get("admin_button_name", ""),
+            "is_primary": True,
+            "is_msg_mention": False,
+        }]
+    return profiles
+
+
+def resolve_admin_filling_data(settings: dict) -> dict:
+    """
+    Resolve active admin filling data:
+    - If a Msg Mention Admin is configured, it is used for mentions/fillings.
+    - If Msg Mention Admin is NOT configured, the Primary Admin is used for everything.
+    """
+    profiles = get_admin_profiles(settings)
+    primary = next((p for p in profiles if p.get("is_primary")), None)
+    if not primary and profiles:
+        primary = profiles[0]
+    msg_mention = next((p for p in profiles if p.get("is_msg_mention")), None)
+
+    active = msg_mention or primary or {}
+    prim = primary or active
+
+    return {
+        "admin_name": active.get("name") or settings.get("admin_name", ""),
+        "admin_username": active.get("username") or settings.get("admin_username", ""),
+        "admin_link": active.get("link") or settings.get("admin_link", ""),
+        "admin_button_name": active.get("button_name") or settings.get("admin_button_name", ""),
+        "primary_admin_name": prim.get("name", ""),
+        "primary_admin_username": prim.get("username", ""),
+        "primary_admin_link": prim.get("link", ""),
+        "primary_admin_button_name": prim.get("button_name", ""),
+        "_primary_profile": primary,
+        "_msg_mention_profile": msg_mention,
+    }
 
 
 def format_schedule_days(raw: str, short: bool = True) -> str:
