@@ -9,7 +9,7 @@ from config import OWNER_ID
 from .helpers import (
     ADMIN_STATES, log_admin_action, get_back_button
 )
-from .ui_config import show_auto_delete_menu
+from .ui_config import show_auto_delete_menu, show_bot_config
 from .ui_admin import show_db_sync, show_mgr_admins, show_lock_settings
 
 ACTIVE_BROADCASTS = {}
@@ -844,6 +844,38 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
                 await message.reply_text(text)
         else:
             await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Admin Settings", callback_data="admin_settings")]]))
+        return True
+
+    elif state == "waiting_for_admin_name":
+        val = message.text.strip()
+        ADMIN_STATES.pop(user_id, None)
+        if val.lower() in ("none", "reset", "clear"):
+            await database.update_settings({"admin_name": ""})
+            text = "✅ **Admin Name cleared!**"
+        else:
+            await database.update_settings({"admin_name": val})
+            text = f"✅ **Admin Name updated to:** `{val}`"
+        if message_id:
+            await show_bot_config(client, message.chat.id, message_id)
+            await message.reply_text(text)
+        else:
+            await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
+        return True
+
+    elif state == "waiting_for_admin_link":
+        val = message.text.strip()
+        ADMIN_STATES.pop(user_id, None)
+        if val.lower() in ("none", "reset", "clear"):
+            await database.update_settings({"admin_link": ""})
+            text = "✅ **Admin Link cleared!**"
+        else:
+            await database.update_settings({"admin_link": val})
+            text = f"✅ **Admin Link updated to:** `{val}`"
+        if message_id:
+            await show_bot_config(client, message.chat.id, message_id)
+            await message.reply_text(text)
+        else:
+            await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
         return True
 
     return False

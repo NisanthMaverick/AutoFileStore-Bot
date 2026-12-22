@@ -3,7 +3,7 @@ from pyrogram import Client
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import database
 from .helpers import get_back_button
-from .fillings import format_fillings, apply_message_style, MESSAGE_STYLES
+from .fillings import format_fillings, apply_message_style, MESSAGE_STYLES, WEEKDAY_NAMES, WEEKDAY_SHORT_NAMES, parse_schedule_days, format_schedule_days
 
 DEFAULT_BUTTON_FORMAT_TEMPLATE = "📥 Ep ({start} - {end}) {date_small}"
 DEFAULT_SEASON_BUTTON_TEMPLATE = "Season {season}"
@@ -46,6 +46,13 @@ def render_button_format_preview(template: str, journey_name: str = "Sample Jour
         "date": now.strftime("%d-%m-%Y"),
         "date_short": now.strftime("%d-%m-%y"),
         "date_small": to_small_text(now.strftime("%d-%m-%y")),
+        "day": now.strftime("%A"),
+        "day_short": now.strftime("%a"),
+        "delay": "1 Day Delay",
+        "delay_short": "1d Delay",
+        "delay_days": "1",
+        "admin_name": "Admin",
+        "admin_link": "@AdminUser",
     }
     return format_fillings(template or DEFAULT_BUTTON_FORMAT_TEMPLATE, sample_data)
 
@@ -473,6 +480,11 @@ def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot", is
         "date": now.strftime("%d-%m-%Y"),
         "date_short": now.strftime("%d-%m-%y"),
         "date_small": to_small_text(now.strftime("%d-%m-%y")),
+        "day": now.strftime("%A"),
+        "day_short": now.strftime("%a"),
+        "delay": "1 Day Delay",
+        "delay_short": "1d Delay",
+        "delay_days": "1",
         "episodes": "57 - 60",
         "start": "57",
         "end": "60",
@@ -480,6 +492,8 @@ def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot", is
         "quality": "480p, 720p, 1080p",
         "bot_username": bot_username or "SampleBot",
         "clone_bot": bot_username or "SampleBot",
+        "admin_name": "Admin",
+        "admin_link": "@AdminUser",
     }
     rendered = format_fillings(tmpl, sample_data)
     return apply_message_style(rendered, style)
@@ -723,10 +737,19 @@ async def show_series_channel_config(client: Client, chat_id: int, message_id: i
     auto_detect_status = "Enabled ✅" if auto_detect else "Disabled 🔴"
     toggle_label = "🔴 Disable Auto File Detection" if auto_detect else "🟢 Enable Auto File Detection"
 
+    sched_raw = series.get("schedule_days", "")
+    sched_str = format_schedule_days(sched_raw, short=True)
+    sched_display = f"`{sched_str}`" if sched_str else "_Not set (Uses Today)_"
+    delay_days = series.get("schedule_delay_days", 2)
+    if delay_days not in (1, 2):
+        delay_days = 2
+
     text = (
         f"📢 **Channel Config — {series['title']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• **Source Channel ID:** {src_chan_status}\n"
-        f"• **Auto File Detection:** {auto_detect_status}\n\n"
+        f"• **Auto File Detection:** {auto_detect_status}\n"
+        f"• **Schedule Days:** {sched_display}\n"
+        f"• **Delay Window:** `{delay_days} Day(s)` _(snaps late uploads to scheduled day)_\n\n"
         f"When **Auto File Detection** is enabled, the bot actively listens to the Source Channel "
         f"for new files/posts, automatically creates buttons, and sends the update message.\n"
         f"Disable it when a season ends to save resources without removing the Channel ID."
@@ -737,7 +760,8 @@ async def show_series_channel_config(client: Client, chat_id: int, message_id: i
             InlineKeyboardButton(toggle_label, callback_data=f"toggle_series_autodetect_{series_id}_{library_skip}")
         ],
         [
-            InlineKeyboardButton("📡 Configure Channel ID", callback_data=f"set_series_channel_id_{series_id}_{library_skip}")
+            InlineKeyboardButton("📡 Configure Channel ID", callback_data=f"set_series_channel_id_{series_id}_{library_skip}"),
+            InlineKeyboardButton("📅 Schedule Days", callback_data=f"series_sched_days_{series_id}_{library_skip}")
         ],
         [
             InlineKeyboardButton("🔙 Back to Series Settings", callback_data=f"manage_folder_opt_{series_id}_0_{library_skip}")
@@ -751,6 +775,60 @@ async def show_series_channel_config(client: Client, chat_id: int, message_id: i
             await client.send_message(chat_id=chat_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
     except Exception as e:
         print(f"Error rendering show_series_channel_config: {e}")
+
+
+async def show_series_schedule_days(client: Client, chat_id: int, message_id: int, series_id: int, library_skip: int = 0):
+    """Show multi-select Schedule Days (Mon-Sun) and Delay Window (1 or 2 days) for a Series."""
+    series = await database.get_series(series_id)
+    if not series:
+        return
+
+    selected_days = set(parse_schedule_days(series.get("schedule_days", "")))
+    delay_days = series.get("schedule_delay_days", 2)
+    if delay_days not in (1, 2):
+        delay_days = 2
+
+    selected_str = ", ".join(WEEKDAY_NAMES[d] for d in sorted(selected_days)) if selected_days else "_None (Uses Today)_"
+
+    text = (
+        f"📅 **Schedule Days — {series['title']}**\n━━━━━━━━━━━━━━━━━━━━\n\n"
+        f"• **Selected Days:** {selected_str}\n"
+        f"• **Delay Window:** `{delay_days} Day(s)`\n\n"
+        f"Select one or more release days for this series.\n"
+        f"If a scheduled episode is uploaded **{delay_days} day(s) late**, the bot will automatically "
+        f"use the scheduled day's date for **buttons** and **update messages** (and populate `{{delay}}` / `{{day}}` fillings)."
+    )
+
+    buttons = []
+    row = []
+    for idx, day_name in enumerate(WEEKDAY_NAMES):
+        prefix = "✅ " if idx in selected_days else "⬜ "
+        row.append(InlineKeyboardButton(f"{prefix}{day_name}", callback_data=f"toggle_series_sched_day_{series_id}_{idx}_{library_skip}"))
+        if len(row) == 2:
+            buttons.append(row)
+            row = []
+    if row:
+        buttons.append(row)
+
+    delay_label = f"⏱ Delay Window: {delay_days} Day{'s' if delay_days > 1 else ''} (Tap to switch)"
+    buttons.append([
+        InlineKeyboardButton(delay_label, callback_data=f"toggle_series_sched_delay_{series_id}_{library_skip}")
+    ])
+    if selected_days:
+        buttons.append([
+            InlineKeyboardButton("🗑 Clear All Days", callback_data=f"clear_series_sched_days_{series_id}_{library_skip}")
+        ])
+    buttons.append([
+        InlineKeyboardButton("🔙 Back to Channel Config", callback_data=f"config_series_channel_{series_id}_{library_skip}")
+    ])
+
+    try:
+        if message_id:
+            await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+        else:
+            await client.send_message(chat_id=chat_id, text=text, reply_markup=InlineKeyboardMarkup(buttons))
+    except Exception as e:
+        print(f"Error rendering show_series_schedule_days: {e}")
 
 
 async def show_journey_button_format(client: Client, chat_id: int, message_id: int, journey_id: int):

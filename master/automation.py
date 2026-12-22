@@ -10,7 +10,7 @@ import database
 from db.models import SessionLocal, FileRecord, SeriesSection
 from .ai_parser import parse_file_metadata
 from .helpers import log_admin_action, get_readable_size
-from .fillings import format_fillings, to_small_text
+from .fillings import format_fillings, to_small_text, resolve_series_release_date
 from .notifications import (
     record_series_file_update,
     record_series_text_context,
@@ -152,7 +152,8 @@ async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, 
     journey = None
     if series_ref and series_ref.get("journey_id"):
         journey = await database.get_journey(series_ref["journey_id"])
-    now = datetime.now()
+    settings = await database.get_settings()
+    date_info = resolve_series_release_date(series_ref)
     fill_data = {
         "series_name": series_ref["title"] if series_ref else "",
         "journey_name": journey["name"] if journey else "",
@@ -160,10 +161,17 @@ async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, 
         "end": f"{end:02d}",
         "episodes": f"{start:02d} - {end:02d}" if start != end else f"{start:02d}",
         "season": f"{season_num:02d}",
-        "date": now.strftime("%d-%m-%Y"),
-        "date_short": now.strftime("%d-%m-%y"),
-        "date_small": to_small_text(now.strftime("%d-%m-%y")),
+        "date": date_info["date"],
+        "date_short": date_info["date_short"],
+        "date_small": date_info["date_small"],
+        "day": date_info["day"],
+        "day_short": date_info["day_short"],
+        "delay": date_info["delay"],
+        "delay_short": date_info["delay_short"],
+        "delay_days": date_info["delay_days_str"],
         "quality": quality,
+        "admin_name": settings.get("admin_name", ""),
+        "admin_link": settings.get("admin_link", ""),
     }
     return journey, fill_data
 

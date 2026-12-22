@@ -1,4 +1,77 @@
-from datetime import datetime
+from datetime import datetime, timedelta
+
+WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+WEEKDAY_SHORT_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+
+def parse_schedule_days(raw: str) -> list:
+    """Parse comma-separated weekday indices ('0'..'6') into a sorted list of unique ints."""
+    if not raw:
+        return []
+    days = []
+    for part in str(raw).split(","):
+        part = part.strip()
+        if part.isdigit():
+            val = int(part)
+            if 0 <= val <= 6 and val not in days:
+                days.append(val)
+    return sorted(days)
+
+
+def format_schedule_days(raw: str, short: bool = True) -> str:
+    """Format stored weekday indices into readable day names."""
+    days = parse_schedule_days(raw)
+    if not days:
+        return ""
+    names = WEEKDAY_SHORT_NAMES if short else WEEKDAY_NAMES
+    return ", ".join(names[d] for d in days)
+
+
+def resolve_series_release_date(series_obj: dict = None, now: datetime = None) -> dict:
+    """
+    Resolve effective release date for a series based on its configured schedule_days
+    and schedule_delay_days (1 or 2 days). If uploaded 1-2 days after a scheduled day,
+    snaps the effective date back to that scheduled day's date.
+    """
+    now = now or datetime.now()
+    effective_dt = now
+    delay_days = 0
+
+    if series_obj:
+        scheduled = set(parse_schedule_days(series_obj.get("schedule_days", "")))
+        if scheduled:
+            max_delay = series_obj.get("schedule_delay_days", 2)
+            if max_delay not in (1, 2):
+                max_delay = 2
+            for delta in range(0, max_delay + 1):
+                candidate = now - timedelta(days=delta)
+                if candidate.weekday() in scheduled:
+                    effective_dt = candidate
+                    delay_days = delta
+                    break
+
+    date_short = effective_dt.strftime("%d-%m-%y")
+    delay_text = ""
+    delay_short = ""
+    if delay_days == 1:
+        delay_text = "1 Day Delay"
+        delay_short = "1d Delay"
+    elif delay_days == 2:
+        delay_text = "2 Days Delay"
+        delay_short = "2d Delay"
+
+    return {
+        "effective_dt": effective_dt,
+        "delay_days": delay_days,
+        "date": effective_dt.strftime("%d-%m-%Y"),
+        "date_short": date_short,
+        "date_small": to_small_text(date_short),
+        "day": effective_dt.strftime("%A"),
+        "day_short": effective_dt.strftime("%a"),
+        "delay": delay_text,
+        "delay_short": delay_short,
+        "delay_days_str": str(delay_days),
+    }
 
 superscript_map = {
     'a': 'ᵃ', 'b': 'ᵇ', 'c': 'ᶜ', 'd': 'ᵈ', 'e': 'ᵉ', 'f': 'ᶠ', 'g': 'ᵍ', 'h': 'ʰ', 
@@ -45,6 +118,11 @@ def format_fillings(template: str, data: dict) -> str:
     date_full = data.get("date") or now.strftime("%d-%m-%Y")
     date_short = data.get("date_short") or now.strftime("%d-%m-%y")
     date_small = data.get("date_small") or to_small_text(date_short)
+    day_name = data.get("day") or now.strftime("%A")
+    day_short = data.get("day_short") or now.strftime("%a")
+    delay_text = data.get("delay") or ""
+    delay_short = data.get("delay_short") or ""
+    delay_days = str(data.get("delay_days", "0"))
     
     series_name = data.get("series_name") or data.get("series") or ""
     journey_name = data.get("journey_name") or data.get("journey") or ""
@@ -62,12 +140,26 @@ def format_fillings(template: str, data: dict) -> str:
     if bot_username.startswith("@"):
         bot_username = bot_username[1:]
     bot_link = f"@{bot_username}" if bot_username else ""
+    bot_url = f"https://t.me/{bot_username}" if bot_username else ""
 
     clone_bot = data.get("clone_bot") or bot_username
     if clone_bot.startswith("@"):
         clone_bot = clone_bot[1:]
     clone_link = f"@{clone_bot}" if clone_bot else ""
     clone_url = f"https://t.me/{clone_bot}" if clone_bot else ""
+
+    admin_name = (data.get("admin_name") or "").strip()
+    admin_link = (data.get("admin_link") or "").strip()
+    if admin_name and admin_link:
+        if admin_link.startswith("http"):
+            admin_url = admin_link
+        elif admin_link.startswith("@"):
+            admin_url = f"https://t.me/{admin_link[1:]}"
+        else:
+            admin_url = f"https://t.me/{admin_link}"
+        admin_mention = f"[{admin_name}]({admin_url})"
+    else:
+        admin_mention = admin_name or admin_link
     
     replacements = {
         "{series_name}": series_name,
@@ -77,6 +169,11 @@ def format_fillings(template: str, data: dict) -> str:
         "{date}": date_full,
         "{date_short}": date_short,
         "{date_small}": date_small,
+        "{day}": day_name,
+        "{day_short}": day_short,
+        "{delay}": delay_text,
+        "{delay_short}": delay_short,
+        "{delay_days}": delay_days,
         "{episodes}": episodes,
         "{ep_range}": episodes,
         "{episode}": episodes,
@@ -87,11 +184,17 @@ def format_fillings(template: str, data: dict) -> str:
         "{bot_username}": bot_username,
         "{bot_link}": bot_link,
         "{bot_mention}": bot_link,
+        "{bot_url}": bot_url,
         "{clone_bot_username}": clone_bot,
         "{clone_bot_link}": clone_link,
         "{clone_bot}": clone_bot,
         "{clone_link}": clone_link,
         "{clone_url}": clone_url,
+        "{admin_name}": admin_name,
+        "{Admin name}": admin_name,
+        "{admin_link}": admin_link,
+        "{Admin link}": admin_link,
+        "{admin_mention}": admin_mention,
     }
     
     res = template
@@ -137,19 +240,34 @@ def apply_message_style(text: str, style: str = "normal") -> str:
 def get_fillings_help_text() -> str:
     return (
         "✨ **Available Template Placeholders (Fillings):**\n\n"
-        "• `{series_name}` — Series Title (e.g. `Vikram On Duty`)\n"
-        "• `{journey_name}` — Journey Title\n"
-        "• `{date}` — Full Date (e.g. `01-10-2026`)\n"
-        "• `{date_short}` — Short Date (e.g. `01-10-26`)\n"
-        "• `{date_small}` — Superscript Small Date (e.g. `⁰¹⁻¹⁰⁻²⁶`)\n"
-        "• `{episodes}` — Episode / Range (e.g. `57 - 60`)\n"
+        "🎬 **Series & Journey:**\n"
+        "• `{series_name}` / `{series}` — Series Title\n"
+        "• `{journey_name}` / `{journey}` — Journey Title\n\n"
+        "📅 **Date, Day & Delay:**\n"
+        "• `{date}` — Full Date (`01-10-2026`)\n"
+        "• `{date_short}` — Short Date (`01-10-26`)\n"
+        "• `{date_small}` — Superscript Date (`⁰¹⁻¹⁰⁻²⁶`)\n"
+        "• `{day}` — Release Day Name (`Wednesday`)\n"
+        "• `{day_short}` — Short Day Name (`Wed`)\n"
+        "• `{delay}` — Delay Label (`1 Day Delay` / `2 Days Delay`, empty if on time)\n"
+        "• `{delay_short}` — Short Delay (`1d Delay` / `2d Delay`, empty if on time)\n"
+        "• `{delay_days}` — Delay Days Number (`0`, `1`, or `2`)\n\n"
+        "🎞 **Episodes, Season & Quality:**\n"
+        "• `{episodes}` — Episode / Range (`57 - 60`)\n"
         "• `{start}` / `{end}` — Episode start / end number\n"
-        "• `{season}` — Season Number (e.g. `01`)\n"
-        "• `{quality}` — Quality resolution (e.g. `720p`, or comma-separated `480p, 720p, 1080p` when multiple qualities are updated)\n"
-        "• `{bot_username}` — Bot username (e.g. `FileStoreClone_bot`)\n"
-        "• `{bot_link}` — Bot username with `@` (e.g. `@FileStoreClone_bot`)\n"
-        "• `{clone_bot}` — Primary Redirect Clone Bot username\n"
-        "• `{clone_link}` — Primary Redirect Clone Bot with `@` (e.g. `@CloneBot`)\n"
-        "• `{clone_url}` — Primary Redirect Clone Bot link (`https://t.me/CloneBot`)\n\n"
+        "• `{season}` — Season Number (`01`)\n"
+        "• `{quality}` — Quality (`720p` or `480p, 720p, 1080p`)\n\n"
+        "🤖 **Bot & Clone:**\n"
+        "• `{bot_username}` — Bot username (`MyBot`)\n"
+        "• `{bot_link}` — Bot with `@` (`@MyBot`)\n"
+        "• `{bot_url}` — Bot URL (`https://t.me/MyBot`)\n"
+        "• `{clone_bot}` — Primary Clone username\n"
+        "• `{clone_link}` — Primary Clone with `@` (`@CloneBot`)\n"
+        "• `{clone_url}` — Primary Clone URL (`https://t.me/CloneBot`)\n\n"
+        "👤 **Admin:**\n"
+        "• `{admin_name}` — Admin Name only\n"
+        "• `{admin_link}` — Admin Link / `@username` only\n"
+        "• `{admin_mention}` — Clickable `[Admin Name](Admin Link)`\n"
+        "  _Example:_ `{admin_name} : {admin_link}`\n\n"
         "🎨 **Text Styles:** `**Bold**`, `__Italic__`, `**__Bold Italic__**`, `` `Mono` ``\n"
     )

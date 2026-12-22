@@ -46,7 +46,9 @@ def _get_settings_sync():
             "lock_day_based_enabled": settings.lock_day_based_enabled,
             "subscription_db_url": settings.subscription_db_url,
             "more_info_msg": settings.more_info_msg,
-            "info_button_enabled": settings.info_button_enabled
+            "info_button_enabled": settings.info_button_enabled,
+            "admin_name": getattr(settings, "admin_name", "") or "",
+            "admin_link": getattr(settings, "admin_link", "") or ""
         }
     _SETTINGS_CACHE = result
     _SETTINGS_CACHE_EXPIRY = time.time() + SETTINGS_CACHE_TTL

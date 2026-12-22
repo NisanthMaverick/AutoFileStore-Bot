@@ -109,6 +109,8 @@ def _get_series_sync(series_id: int):
                 "is_locked": s.is_locked,
                 "source_channel_id": s.source_channel_id,
                 "auto_detect_enabled": getattr(s, "auto_detect_enabled", True) if getattr(s, "auto_detect_enabled", None) is not None else True,
+                "schedule_days": getattr(s, "schedule_days", "") or "",
+                "schedule_delay_days": getattr(s, "schedule_delay_days", 2) if getattr(s, "schedule_delay_days", None) is not None else 2,
                 "created_at": s.created_at
             }
         return None
@@ -132,6 +134,8 @@ def _list_series_sync(journey_id: int = None):
             "is_locked": s.is_locked,
             "source_channel_id": s.source_channel_id,
             "auto_detect_enabled": getattr(s, "auto_detect_enabled", True) if getattr(s, "auto_detect_enabled", None) is not None else True,
+            "schedule_days": getattr(s, "schedule_days", "") or "",
+            "schedule_delay_days": getattr(s, "schedule_delay_days", 2) if getattr(s, "schedule_delay_days", None) is not None else 2,
             "created_at": s.created_at
         } for s in series_list]
 
@@ -268,7 +272,7 @@ def _clear_section_files_sync(section_id: int):
         session.query(FileRecord).filter(FileRecord.section_id == section_id).delete()
         session.commit()
 
-def _update_series_settings_sync(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None, auto_detect_enabled=None) -> bool:
+def _update_series_settings_sync(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None, auto_detect_enabled=None, schedule_days=None, schedule_delay_days=None) -> bool:
     with SessionLocal() as session:
         s = session.query(Series).filter(Series.id == series_id).first()
         if s:
@@ -294,6 +298,10 @@ def _update_series_settings_sync(series_id: int, custom_msg=None, buttons_per_ro
                 s.source_channel_id = None if source_channel_id == "none" else source_channel_id
             if auto_detect_enabled is not None:
                 s.auto_detect_enabled = auto_detect_enabled
+            if schedule_days is not None:
+                s.schedule_days = "" if schedule_days == "none" else schedule_days
+            if schedule_delay_days is not None:
+                s.schedule_delay_days = schedule_delay_days
             session.commit()
             return True
         return False
@@ -491,8 +499,8 @@ async def update_section(section_id: int, name: str) -> bool:
 async def clear_section_files(section_id: int):
     await asyncio.to_thread(_clear_section_files_sync, section_id)
 
-async def update_series_settings(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None, auto_detect_enabled=None):
-    return await asyncio.to_thread(_update_series_settings_sync, series_id, custom_msg, buttons_per_row, title, description, display_order, custom_pic, is_active, journey_id, is_locked, source_channel_id, auto_detect_enabled)
+async def update_series_settings(series_id: int, custom_msg=None, buttons_per_row=None, title=None, description=None, display_order=None, custom_pic=None, is_active=None, journey_id=None, is_locked=None, source_channel_id=None, auto_detect_enabled=None, schedule_days=None, schedule_delay_days=None):
+    return await asyncio.to_thread(_update_series_settings_sync, series_id, custom_msg, buttons_per_row, title, description, display_order, custom_pic, is_active, journey_id, is_locked, source_channel_id, auto_detect_enabled, schedule_days, schedule_delay_days)
 
 async def update_section_settings(section_id: int, custom_msg=None, buttons_per_row=None, custom_pic=None, is_locked=None):
     return await asyncio.to_thread(_update_section_settings_sync, section_id, custom_msg, buttons_per_row, custom_pic, is_locked)
@@ -578,6 +586,8 @@ def _get_series_by_channel_sync(channel_id: str):
                 "is_locked": s.is_locked,
                 "source_channel_id": s.source_channel_id,
                 "auto_detect_enabled": getattr(s, "auto_detect_enabled", True) if getattr(s, "auto_detect_enabled", None) is not None else True,
+                "schedule_days": getattr(s, "schedule_days", "") or "",
+                "schedule_delay_days": getattr(s, "schedule_delay_days", 2) if getattr(s, "schedule_delay_days", None) is not None else 2,
                 "created_at": s.created_at
             }
         return None

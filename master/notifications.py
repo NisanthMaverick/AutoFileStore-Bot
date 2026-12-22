@@ -7,7 +7,7 @@ from pyrogram.errors import FloodWait
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 import database
 from config import OWNER_ID
-from .fillings import format_fillings, to_small_text, apply_message_style
+from .fillings import format_fillings, to_small_text, apply_message_style, resolve_series_release_date
 
 # Pending batches awaiting end-of-series sticker:
 # series_id -> {
@@ -174,13 +174,18 @@ async def flush_series_update_batch(series_id: int) -> bool:
         else:
             episodes_str = ""
 
-        now = datetime.now()
+        date_info = resolve_series_release_date(series)
         fillings_data = {
             "series_name": series["title"],
             "journey_name": journey["name"],
-            "date": now.strftime("%d-%m-%Y"),
-            "date_short": now.strftime("%d-%m-%y"),
-            "date_small": to_small_text(now.strftime("%d-%m-%y")),
+            "date": date_info["date"],
+            "date_short": date_info["date_short"],
+            "date_small": date_info["date_small"],
+            "day": date_info["day"],
+            "day_short": date_info["day_short"],
+            "delay": date_info["delay"],
+            "delay_short": date_info["delay_short"],
+            "delay_days": date_info["delay_days_str"],
             "episodes": episodes_str,
             "start": f"{start:02d}" if start is not None else "",
             "end": f"{end:02d}" if end is not None else "",
@@ -188,6 +193,8 @@ async def flush_series_update_batch(series_id: int) -> bool:
             "quality": combined_quality,
             "bot_username": bot_username,
             "clone_bot": primary_clone or bot_username,
+            "admin_name": settings.get("admin_name", ""),
+            "admin_link": settings.get("admin_link", ""),
         }
 
         msg_text = format_fillings(tmpl, fillings_data)
@@ -213,6 +220,11 @@ async def flush_series_update_batch(series_id: int) -> bool:
 
         ep_label = episodes_str or "Latest"
         timer_line = f"⏱ **Auto-Post Timer:** `{timer_sec}s` _(auto-posts if not handled)_\n" if timer_sec > 0 else ""
+        sched_line = (
+            f"📅 **Release Date:** `{date_info['date']}` ({date_info['day']} — {date_info['delay']})\n"
+            if date_info["delay_days"] > 0 else
+            f"📅 **Release Date:** `{date_info['date']}` ({date_info['day']})\n"
+        )
         prompt_text = (
             f"📢 **Series Update Ready to Post**\n━━━━━━━━━━━━━━━━━━━━\n\n"
             f"🎬 **Series:** {series['title']}\n"
@@ -220,6 +232,7 @@ async def flush_series_update_batch(series_id: int) -> bool:
             f"🎞 **Episodes:** `{ep_label}`\n"
             f"🎚 **Qualities:** `{combined_quality}`\n"
             f"📦 **Files Uploaded:** `{batch['file_count']}`\n"
+            f"{sched_line}"
             f"📣 **Target Channel:** `{update_channel}`\n"
             f"{timer_line}\n"
             f"Choose **Preview Message** to inspect the exact post here in the bot, **Send Message** to post it to the channel, or **Close** to skip:"

@@ -12,7 +12,7 @@ from .ui_files import (
     show_journey_detail, show_journey_settings, show_journey_update_alerts,
     show_journey_manual_update_tmpl, show_journey_scan_update_tmpl,
     show_journey_update_style, show_journey_auto_post_timer, render_update_msg_preview,
-    show_series_channel_config,
+    show_series_channel_config, show_series_schedule_days,
     show_journey_button_format, BUTTON_FORMAT_PRESETS, DEFAULT_BUTTON_FORMAT_TEMPLATE,
     show_journey_scan_button_menu, show_journey_ep_button_format,
     show_journey_scan_button_format,
@@ -34,7 +34,7 @@ from .notifications import (
     discard_pending_update_alert,
     set_pending_update_alert_editing,
 )
-from .fillings import get_fillings_help_text, MESSAGE_STYLES
+from .fillings import get_fillings_help_text, MESSAGE_STYLES, parse_schedule_days, WEEKDAY_SHORT_NAMES
 
 def to_small_text(text: str) -> str:
     superscript_map = {
@@ -918,6 +918,58 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
         library_skip = int(parts[4]) if len(parts) > 4 else 0
         await callback.answer()
         await show_series_channel_config(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
+        return True
+
+    elif data.startswith("series_sched_days_"):
+        parts = data.split("_")
+        series_id = int(parts[3])
+        library_skip = int(parts[4]) if len(parts) > 4 else 0
+        await callback.answer()
+        await show_series_schedule_days(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
+        return True
+
+    elif data.startswith("toggle_series_sched_day_"):
+        parts = data.split("_")
+        series_id = int(parts[4])
+        day_idx = int(parts[5])
+        library_skip = int(parts[6]) if len(parts) > 6 else 0
+        series = await database.get_series(series_id)
+        if not series:
+            return await callback.answer("Series not found.", show_alert=True)
+        days = set(parse_schedule_days(series.get("schedule_days", "")))
+        if day_idx in days:
+            days.remove(day_idx)
+            status_msg = f"Removed {WEEKDAY_SHORT_NAMES[day_idx]}"
+        else:
+            days.add(day_idx)
+            status_msg = f"Added {WEEKDAY_SHORT_NAMES[day_idx]}"
+        new_raw = ",".join(str(d) for d in sorted(days)) if days else "none"
+        await database.update_series_settings(series_id, schedule_days=new_raw)
+        await callback.answer(status_msg)
+        await show_series_schedule_days(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
+        return True
+
+    elif data.startswith("toggle_series_sched_delay_"):
+        parts = data.split("_")
+        series_id = int(parts[4])
+        library_skip = int(parts[5]) if len(parts) > 5 else 0
+        series = await database.get_series(series_id)
+        if not series:
+            return await callback.answer("Series not found.", show_alert=True)
+        cur_delay = series.get("schedule_delay_days", 2)
+        new_delay = 1 if cur_delay == 2 else 2
+        await database.update_series_settings(series_id, schedule_delay_days=new_delay)
+        await callback.answer(f"Delay Window set to {new_delay} Day(s)")
+        await show_series_schedule_days(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
+        return True
+
+    elif data.startswith("clear_series_sched_days_"):
+        parts = data.split("_")
+        series_id = int(parts[4])
+        library_skip = int(parts[5]) if len(parts) > 5 else 0
+        await database.update_series_settings(series_id, schedule_days="none")
+        await callback.answer("Cleared all scheduled days")
+        await show_series_schedule_days(client, callback.message.chat.id, callback.message.id, series_id, library_skip=library_skip)
         return True
 
     elif data.startswith("toggle_series_autodetect_"):

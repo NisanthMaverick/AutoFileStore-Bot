@@ -42,6 +42,8 @@ class Settings(Base):
     more_info_msg = Column(Text, default=None)
     clone_bot_premium_only = Column(Boolean, default=False)
     info_button_enabled = Column(Boolean, default=True)
+    admin_name = Column(String, default="")
+    admin_link = Column(String, default="")
 
 
 
@@ -91,6 +93,8 @@ class Series(Base):
     is_locked = Column(Boolean, default=False)
     source_channel_id = Column(String, nullable=True)
     auto_detect_enabled = Column(Boolean, default=True)
+    schedule_days = Column(String, default="")
+    schedule_delay_days = Column(Integer, default=2)
     created_at = Column(DateTime, default=datetime.utcnow)
 
 class SeriesSection(Base):
@@ -276,6 +280,14 @@ def db_init():
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE settings ADD COLUMN ai_log_channel_id VARCHAR DEFAULT ''"))
             conn.commit()
+    if "admin_name" not in columns_sett:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE settings ADD COLUMN admin_name VARCHAR DEFAULT ''"))
+            conn.commit()
+    if "admin_link" not in columns_sett:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE settings ADD COLUMN admin_link VARCHAR DEFAULT ''"))
+            conn.commit()
 
     # journeys columns check
     columns_journeys = [c["name"] for c in inspector.get_columns("journeys")]
@@ -403,6 +415,14 @@ def db_init():
     if "auto_detect_enabled" not in columns_ser:
         with engine.connect() as conn:
             conn.execute(text("ALTER TABLE series ADD COLUMN auto_detect_enabled BOOLEAN DEFAULT TRUE"))
+            conn.commit()
+    if "schedule_days" not in columns_ser:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE series ADD COLUMN schedule_days VARCHAR DEFAULT ''"))
+            conn.commit()
+    if "schedule_delay_days" not in columns_ser:
+        with engine.connect() as conn:
+            conn.execute(text("ALTER TABLE series ADD COLUMN schedule_delay_days INTEGER DEFAULT 2"))
             conn.commit()
 
     # series_sections is_locked column check

@@ -36,6 +36,37 @@ async def handle_config_callbacks(client: Client, callback: CallbackQuery, data:
         )
         return True
 
+    elif data == "edit_admin_name":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_name") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_name", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "👤 **Configure Admin Name (Filling)**\n\n"
+            "Used for `{admin_name}` and `{admin_mention}` placeholders in update messages and button templates.\n\n"
+            f"Current Admin Name: `{current}`\n\n"
+            "Send the Admin Name below (or send `none` / `reset` to clear).\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data="bot_config")]])
+        )
+        return True
+
+    elif data == "edit_admin_link":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_link") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_link", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "🔗 **Configure Admin Link (Filling)**\n\n"
+            "Used for `{admin_link}` and `{admin_mention}` placeholders in update messages and button templates.\n"
+            "You can enter a `@username` or a full URL like `https://t.me/username`.\n\n"
+            f"Current Admin Link: `{current}`\n\n"
+            "Send the Admin Link below (or send `none` / `reset` to clear).\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Cancel", callback_data="bot_config")]])
+        )
+        return True
+
     elif data == "edit_welcome":
         await callback.answer()
         ADMIN_STATES[user_id] = {"state": "waiting_for_welcome", "message_id": callback.message.id}
