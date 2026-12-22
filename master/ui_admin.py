@@ -96,9 +96,33 @@ async def show_manage_clones(client: Client, chat_id: int, message_id: int):
         print(f"Error rendering manage_clones: {e}")
 
 async def show_mgr_admins(client: Client, chat_id: int, message_id: int):
-    text = f"🛡️ **Administrators List**\n\n" \
-           f"Master Owner: `{OWNER_ID}`\n\n" \
-           f"Here you can add or remove users by Telegram User ID to give them access to this admin panel."
+    from .fillings import format_fillings
+    settings = await database.get_settings()
+    admin_name = settings.get("admin_name") or "_Not Set_"
+    admin_username = settings.get("admin_username") or "_Not Set_"
+    admin_link = settings.get("admin_link") or "_Not Set_"
+    admin_button_name = settings.get("admin_button_name") or "_Not Set_"
+
+    preview_mention = format_fillings(
+        "{admin_mention}",
+        {
+            "admin_name": settings.get("admin_name", ""),
+            "admin_username": settings.get("admin_username", ""),
+            "admin_link": settings.get("admin_link", ""),
+            "admin_button_name": settings.get("admin_button_name", ""),
+        },
+    ) or "_Not configured yet_"
+
+    text = (
+        f"🛡️ **Administrators & Admin Fillings**\n\n"
+        f"👑 **Master Owner:** `{OWNER_ID}`\n\n"
+        f"📝 **Admin Filling Settings:**\n"
+        f"• **Admin Name (`{{admin_name}}`):** `{admin_name}`\n"
+        f"• **Admin Username (`{{admin_username}}`):** `{admin_username}`\n"
+        f"• **Admin Link (`{{admin_link}}`):** `{admin_link}`\n"
+        f"• **Button Name (`{{admin_button}}`):** `{admin_button_name}`\n\n"
+        f"👁 **Mention Preview (`{{admin_mention}}`):** {preview_mention}"
+    )
     
     markup = InlineKeyboardMarkup([
         [
@@ -106,11 +130,19 @@ async def show_mgr_admins(client: Client, chat_id: int, message_id: int):
             InlineKeyboardButton("🗑 Remove Admin ID", callback_data="remove_admin_id")
         ],
         [
+            InlineKeyboardButton("👤 Set Admin Name", callback_data="edit_admin_name"),
+            InlineKeyboardButton("🆔 Set Admin Username", callback_data="edit_admin_username")
+        ],
+        [
+            InlineKeyboardButton("🔗 Set Admin Link", callback_data="edit_admin_link"),
+            InlineKeyboardButton("🔘 Set Button Name", callback_data="edit_admin_button_name")
+        ],
+        [
             InlineKeyboardButton("🔙 Back", callback_data="admin_settings")
         ]
     ])
     try:
-        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup)
+        await client.edit_message_text(chat_id=chat_id, message_id=message_id, text=text, reply_markup=markup, disable_web_page_preview=True)
     except Exception as e:
         print(f"Error rendering mgr_admins: {e}")
 

@@ -515,6 +515,67 @@ async def handle_admin_callbacks(client: Client, callback: CallbackQuery, data: 
         )
         return True
 
+    elif data == "edit_admin_name":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_name") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_name", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "👤 **Configure Admin Name (Filling)**\n\n"
+            "Used for `{admin_name}` and `{admin_mention}` placeholders in update messages.\n\n"
+            f"Current Admin Name: `{current}`\n\n"
+            "Send the Admin Name below (or send `none` / `reset` to clear).\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="mgr_admins")]])
+        )
+        return True
+
+    elif data == "edit_admin_username":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_username") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_username", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "🆔 **Configure Admin Username (Filling)**\n\n"
+            "Used for `{admin_username}` (e.g. `@username`) and auto-builds `{admin_link}` / `{admin_mention}` if no custom link is set.\n\n"
+            f"Current Admin Username: `{current}`\n\n"
+            "Send the Admin Username below (e.g. `@aLooser` or `aLooser`), or send `none` / `reset` to clear.\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="mgr_admins")]])
+        )
+        return True
+
+    elif data == "edit_admin_link":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_link") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_link", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "🔗 **Configure Admin Link (Filling)**\n\n"
+            "Used for `{admin_link}` and `{admin_mention}` placeholders in update messages.\n"
+            "You can enter a `@username` or a full URL like `https://t.me/username`.\n\n"
+            f"Current Admin Link: `{current}`\n\n"
+            "Send the Admin Link below (or send `none` / `reset` to clear).\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="mgr_admins")]])
+        )
+        return True
+
+    elif data == "edit_admin_button_name":
+        await callback.answer()
+        settings = await database.get_settings()
+        current = settings.get("admin_button_name") or "_Not Set_"
+        ADMIN_STATES[user_id] = {"state": "waiting_for_admin_button_name", "message_id": callback.message.id}
+        await callback.message.edit_text(
+            "🔘 **Configure Admin Button Name (Filling)**\n\n"
+            "Used for `{admin_button}` and as the clickable text in `{admin_mention}` (e.g. `Report to admin`).\n\n"
+            f"Current Button Name: `{current}`\n\n"
+            "Send the Admin Button Name below (or send `none` / `reset` to clear).\n\n"
+            "❌ Send `/cancel` to abort.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Cancel", callback_data="mgr_admins")]])
+        )
+        return True
+
     elif data == "manage_clones":
         await callback.answer()
         await show_manage_clones(client, callback.message.chat.id, callback.message.id)

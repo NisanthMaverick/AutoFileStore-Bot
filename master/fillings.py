@@ -149,6 +149,7 @@ def format_fillings(template: str, data: dict) -> str:
     clone_url = f"https://t.me/{clone_bot}" if clone_bot else ""
 
     admin_name = (data.get("admin_name") or "").strip()
+    admin_button_name = (data.get("admin_button_name") or "").strip()
     admin_username_raw = (data.get("admin_username") or "").strip().lstrip("@")
     admin_username = f"@{admin_username_raw}" if admin_username_raw else ""
     admin_link = (data.get("admin_link") or "").strip()
@@ -165,10 +166,16 @@ def format_fillings(template: str, data: dict) -> str:
     else:
         admin_url = ""
 
-    if admin_name and admin_url:
-        admin_mention = f"[{admin_name}]({admin_url})"
+    display_label = admin_button_name or admin_name
+    if display_label and admin_url:
+        admin_mention = f"[{display_label}]({admin_url})"
     else:
-        admin_mention = admin_name or admin_username or admin_link
+        admin_mention = display_label or admin_username or admin_link
+
+    if admin_button_name and admin_url:
+        admin_button_mention = f"[{admin_button_name}]({admin_url})"
+    else:
+        admin_button_mention = admin_button_name or admin_mention
     
     replacements = {
         "{series_name}": series_name,
@@ -205,11 +212,16 @@ def format_fillings(template: str, data: dict) -> str:
         "{Admin username}": admin_username,
         "{admin_link}": admin_link,
         "{Admin link}": admin_link,
+        "{admin_button}": admin_button_name or admin_name,
+        "{admin_btn}": admin_button_name or admin_name,
+        "{admin_button_name}": admin_button_name or admin_name,
         "{admin_mention}": admin_mention,
         "{Admin mention}": admin_mention,
+        "{admin_button_mention}": admin_button_mention,
         "{admin_name : admin_link}": admin_mention,
         "{Admin name : Admin link}": admin_mention,
         "{admin_name:admin_link}": admin_mention,
+        "{admin_button : admin_link}": admin_button_mention,
     }
     
     res = template
@@ -283,7 +295,8 @@ def get_fillings_help_text() -> str:
         "• `{admin_name}` — Admin Name only\n"
         "• `{admin_username}` — Admin `@username` only\n"
         "• `{admin_link}` — Admin Link (`https://t.me/...`)\n"
-        "• `{admin_mention}` — Clickable mention (`[Admin Name](Admin Link)`)\n"
+        "• `{admin_button}` — Admin Button Name\n"
+        "• `{admin_mention}` — Clickable mention (`[Button/Admin Name](Admin Link)`)\n"
         "  _Shortcut:_ `{admin_name : admin_link}` also creates the clickable mention\n\n"
         "🎨 **Text Styles:** `**Bold**`, `__Italic__`, `**__Bold Italic__**`, `` `Mono` ``\n"
     )

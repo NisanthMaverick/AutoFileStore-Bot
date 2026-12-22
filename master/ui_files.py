@@ -466,7 +466,7 @@ async def show_journey_settings(client: Client, chat_id: int, message_id: int, j
         print(f"Error rendering show_journey_settings: {e}")
 
 
-def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot", is_scan: bool = False, admin_name: str = "", admin_username: str = "", admin_link: str = "") -> str:
+def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot", is_scan: bool = False, admin_name: str = "", admin_username: str = "", admin_link: str = "", admin_button_name: str = "") -> str:
     """Render a Journey's episode update message template with sample multi-quality data and active style."""
     now = datetime.now()
     if is_scan and journey and journey.get("scan_update_msg_template"):
@@ -495,6 +495,7 @@ def render_update_msg_preview(journey: dict, bot_username: str = "SampleBot", is
         "admin_name": admin_name or "Admin",
         "admin_username": admin_username or "@AdminUser",
         "admin_link": admin_link or "https://t.me/AdminUser",
+        "admin_button_name": admin_button_name or admin_name or "Report to admin",
     }
     rendered = format_fillings(tmpl, sample_data)
     return apply_message_style(rendered, style)

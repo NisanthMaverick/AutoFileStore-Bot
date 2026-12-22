@@ -1991,6 +1991,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             admin_name=settings.get("admin_name", ""),
             admin_username=settings.get("admin_username", ""),
             admin_link=settings.get("admin_link", ""),
+            admin_button_name=settings.get("admin_button_name", ""),
         )
         await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
         sent_preview = await client.send_message(
@@ -2038,6 +2039,7 @@ async def handle_series_callbacks(client: Client, callback: CallbackQuery, data:
             admin_name=settings.get("admin_name", ""),
             admin_username=settings.get("admin_username", ""),
             admin_link=settings.get("admin_link", ""),
+            admin_button_name=settings.get("admin_button_name", ""),
         )
         await callback.answer("👁 Preview sent below (auto-deletes in 8s)")
         sent_preview = await client.send_message(

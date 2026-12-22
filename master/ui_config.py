@@ -27,15 +27,9 @@ async def show_bot_config(client: Client, chat_id: int, message_id: int):
     user_send_delay = settings.get("user_send_delay", 3)
     protect_content_status = "Enabled ✅" if settings.get("protect_content_enabled") else "Disabled ❌"
     info_button_status = "Enabled ✅" if settings.get("info_button_enabled", True) else "Disabled ❌"
-    admin_name = settings.get("admin_name") or "_Not Set_"
-    admin_username = settings.get("admin_username") or "_Not Set_"
-    admin_link = settings.get("admin_link") or "_Not Set_"
     text = f"⚙️ **Bot Configurations**\n\n" \
            f"📝 **Welcome Message Template:**\n" \
            f"`{settings.get('welcome_msg')}`\n\n" \
-           f"👤 **Admin Name (Filling):** `{admin_name}`\n" \
-           f"🆔 **Admin Username (Filling):** `{admin_username}`\n" \
-           f"🔗 **Admin Link (Filling):** `{admin_link}`\n\n" \
            f"🔗 **Force-Subscribe Settings:**\n" \
            f"▪️ Status: {fsub_status}\n" \
            f"▪️ Channels: `{channels_count}` configured\n\n" \
@@ -74,13 +68,6 @@ async def show_bot_config(client: Client, chat_id: int, message_id: int):
         [
             InlineKeyboardButton("🔒 Forward Restricted", callback_data="toggle_protect_content"),
             InlineKeyboardButton("ℹ️ Toggle Info Button", callback_data="toggle_info_button")
-        ],
-        [
-            InlineKeyboardButton("👤 Set Admin Name", callback_data="edit_admin_name"),
-            InlineKeyboardButton("🆔 Set Admin Username", callback_data="edit_admin_username")
-        ],
-        [
-            InlineKeyboardButton("🔗 Set Admin Link", callback_data="edit_admin_link")
         ],
         [
             InlineKeyboardButton("🔙 Back", callback_data="main_panel")

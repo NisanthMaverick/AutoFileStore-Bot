@@ -173,6 +173,7 @@ async def _build_button_fill_data(series_id: int, start: int = 1, end: int = 1, 
         "admin_name": settings.get("admin_name", ""),
         "admin_username": settings.get("admin_username", ""),
         "admin_link": settings.get("admin_link", ""),
+        "admin_button_name": settings.get("admin_button_name", ""),
     }
     return journey, fill_data
 

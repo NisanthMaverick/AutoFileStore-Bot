@@ -851,15 +851,16 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         if val.lower() in ("none", "reset", "clear"):
             await database.update_settings({"admin_name": ""})
-            text = "✅ **Admin Name cleared!**"
         else:
             await database.update_settings({"admin_name": val})
-            text = f"✅ **Admin Name updated to:** `{val}`"
+        try:
+            await message.delete()
+        except Exception:
+            pass
         if message_id:
-            await show_bot_config(client, message.chat.id, message_id)
-            await message.reply_text(text)
+            await show_mgr_admins(client, message.chat.id, message_id)
         else:
-            await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
+            await message.reply_text("✅ **Admin Name updated!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Manage Admins", callback_data="mgr_admins")]]))
         return True
 
     elif state == "waiting_for_admin_username":
@@ -867,17 +868,18 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         if val.lower() in ("none", "reset", "clear"):
             await database.update_settings({"admin_username": ""})
-            text = "✅ **Admin Username cleared!**"
         else:
             clean_un = val.lstrip("@")
             formatted_un = f"@{clean_un}" if clean_un else ""
             await database.update_settings({"admin_username": formatted_un})
-            text = f"✅ **Admin Username updated to:** `{formatted_un}`"
+        try:
+            await message.delete()
+        except Exception:
+            pass
         if message_id:
-            await show_bot_config(client, message.chat.id, message_id)
-            await message.reply_text(text)
+            await show_mgr_admins(client, message.chat.id, message_id)
         else:
-            await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
+            await message.reply_text("✅ **Admin Username updated!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Manage Admins", callback_data="mgr_admins")]]))
         return True
 
     elif state == "waiting_for_admin_link":
@@ -885,15 +887,33 @@ async def handle_admin_states(client: Client, message: Message, state: str, stat
         ADMIN_STATES.pop(user_id, None)
         if val.lower() in ("none", "reset", "clear"):
             await database.update_settings({"admin_link": ""})
-            text = "✅ **Admin Link cleared!**"
         else:
             await database.update_settings({"admin_link": val})
-            text = f"✅ **Admin Link updated to:** `{val}`"
+        try:
+            await message.delete()
+        except Exception:
+            pass
         if message_id:
-            await show_bot_config(client, message.chat.id, message_id)
-            await message.reply_text(text)
+            await show_mgr_admins(client, message.chat.id, message_id)
         else:
-            await message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Bot Config", callback_data="bot_config")]]))
+            await message.reply_text("✅ **Admin Link updated!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Manage Admins", callback_data="mgr_admins")]]))
+        return True
+
+    elif state == "waiting_for_admin_button_name":
+        val = message.text.strip()
+        ADMIN_STATES.pop(user_id, None)
+        if val.lower() in ("none", "reset", "clear"):
+            await database.update_settings({"admin_button_name": ""})
+        else:
+            await database.update_settings({"admin_button_name": val})
+        try:
+            await message.delete()
+        except Exception:
+            pass
+        if message_id:
+            await show_mgr_admins(client, message.chat.id, message_id)
+        else:
+            await message.reply_text("✅ **Admin Button Name updated!**", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Manage Admins", callback_data="mgr_admins")]]))
         return True
 
     return False

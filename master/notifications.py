@@ -196,6 +196,7 @@ async def flush_series_update_batch(series_id: int) -> bool:
             "admin_name": settings.get("admin_name", ""),
             "admin_username": settings.get("admin_username", ""),
             "admin_link": settings.get("admin_link", ""),
+            "admin_button_name": settings.get("admin_button_name", ""),
         }
 
         msg_text = format_fillings(tmpl, fillings_data)
